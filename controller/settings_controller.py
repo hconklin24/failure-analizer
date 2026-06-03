@@ -14,6 +14,7 @@ class EnvSettingsController:
         "ADO_PROJECT",
         "GITHUB_TOKEN",
         "MODEL_NAME",
+        "LOG_DOWNLOAD_DIR",
     ]
 
     def __init__(self, env_path: Path | None = None) -> None:

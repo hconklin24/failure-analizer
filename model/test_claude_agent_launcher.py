@@ -1,20 +1,11 @@
 from __future__ import annotations
 
-import json
 import os
 import unittest
-from io import BytesIO
-from unittest.mock import patch
+from types import SimpleNamespace
+from unittest.mock import MagicMock, patch
 
 from model.claude_agent_launcher import ClaudeAgentLauncher
-
-
-class DummyResponse(BytesIO):
-    def __enter__(self) -> "DummyResponse":
-        return self
-
-    def __exit__(self, exc_type, exc_value, traceback) -> None:
-        self.close()
 
 
 class ClaudeAgentLauncherTest(unittest.TestCase):
@@ -22,35 +13,54 @@ class ClaudeAgentLauncherTest(unittest.TestCase):
         self.env_var = "CLAUDE_API_KEY"
         self.api_key = "test-key"
         os.environ[self.env_var] = self.api_key
-        self.launcher = ClaudeAgentLauncher(api_key_env_var=self.env_var, model="claude-3.5-mini")
+        self.launcher = ClaudeAgentLauncher(
+            api_key_env_var=self.env_var, model="claude-opus-4-8"
+        )
 
     def tearDown(self) -> None:
         os.environ.pop(self.env_var, None)
 
     def test_list_agents(self) -> None:
-        self.assertEqual(self.launcher.list_agents(), ["claude-3.5-mini"])
+        self.assertEqual(self.launcher.list_agents(), ["claude-opus-4-8"])
 
     def test_cancel_agent_returns_false(self) -> None:
-        self.assertFalse(self.launcher.cancel_agent("claude-3.5-mini"))
+        self.assertFalse(self.launcher.cancel_agent("claude-opus-4-8"))
 
-    @patch("model.claude_agent_launcher.urlopen")
-    def test_launch_agent_returns_completion(self, mock_urlopen) -> None:
-        response_body = json.dumps({"completion": "Hello from Claude."}).encode("utf-8")
-        mock_urlopen.return_value = DummyResponse(response_body)
+    @patch("model.claude_agent_launcher.anthropic.Anthropic")
+    def test_launch_agent_returns_text(self, mock_anthropic) -> None:
+        # Response content interleaves a thinking block and a text block; only
+        # the text should be returned.
+        thinking_block = SimpleNamespace(type="thinking", thinking="...")
+        text_block = SimpleNamespace(type="text", text="Root cause: flaky test.")
+        message = SimpleNamespace(content=[thinking_block, text_block])
+
+        client = MagicMock()
+        client.messages.create.return_value = message
+        mock_anthropic.return_value = client
 
         result = self.launcher.launch_agent(
-            agent_name="claude-3.5-mini",
+            agent_name="claude-opus-4-8",
             prompt="Summarize the log.",
             context={"repo": "example/repo", "run_id": "123"},
             metadata={"priority": "high"},
         )
 
-        self.assertEqual(result, "Hello from Claude.")
-        self.assertTrue(mock_urlopen.called)
+        self.assertEqual(result, "Root cause: flaky test.")
+        # API key from the configured env var is forwarded to the SDK client.
+        mock_anthropic.assert_called_once_with(api_key=self.api_key)
+        # Request targets the configured model with adaptive thinking.
+        kwargs = client.messages.create.call_args.kwargs
+        self.assertEqual(kwargs["model"], "claude-opus-4-8")
+        self.assertEqual(kwargs["thinking"], {"type": "adaptive"})
 
     def test_launch_agent_rejects_bad_agent_name(self) -> None:
         with self.assertRaises(ValueError):
             self.launcher.launch_agent("other-model", "Hello")
+
+    def test_missing_api_key_raises(self) -> None:
+        os.environ.pop(self.env_var, None)
+        with self.assertRaises(EnvironmentError):
+            self.launcher.launch_agent("claude-opus-4-8", "Hello")
 
 
 if __name__ == "__main__":

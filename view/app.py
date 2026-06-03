@@ -1,7 +1,8 @@
 from __future__ import annotations
 
+import threading
 import tkinter as tk
-from tkinter import ttk, messagebox
+from tkinter import ttk, messagebox, scrolledtext
 
 from controller.main_controller import MainController
 
@@ -74,8 +75,8 @@ class FailureAnalyzerApp(tk.Tk):
         )
         self.runs_listbox.grid(row=2, column=0, columnspan=3, sticky="nsew")
 
-        analyze_button = ttk.Button(frame, text="Analyze selected run", command=self._analyze_selected_run)
-        analyze_button.grid(row=3, column=2, sticky="e", pady=(10, 12))
+        self.analyze_button = ttk.Button(frame, text="Analyze selected run", command=self._analyze_selected_run)
+        self.analyze_button.grid(row=3, column=2, sticky="e", pady=(10, 12))
 
         frame.columnconfigure(1, weight=1)
         frame.rowconfigure(2, weight=1)
@@ -100,6 +101,7 @@ class FailureAnalyzerApp(tk.Tk):
             "ADO_PROJECT",
             "GITHUB_TOKEN",
             "MODEL_NAME",
+            "LOG_DOWNLOAD_DIR",
         ]
 
         for index, key in enumerate(keys, start=1):
@@ -134,7 +136,54 @@ class FailureAnalyzerApp(tk.Tk):
             return
 
         run_name = self.runs_listbox.get(selection[0])
-        messagebox.showinfo("Analyze", f"Ready to analyze: {run_name}")
+        source = self.source_combo.get()
+
+        # The API call blocks, so run it off the Tk main thread to keep the UI
+        # responsive, then marshal the result back via self.after(...).
+        self.analyze_button.configure(state="disabled", text="Analyzing…")
+        thread = threading.Thread(
+            target=self._run_analysis, args=(run_name, source), daemon=True
+        )
+        thread.start()
+
+    def _run_analysis(self, run_name: str, source: str) -> None:
+        try:
+            result = self.controller.analyze_run(run_name, source)
+        except Exception as exc:  # surface API/key errors in the UI
+            message = str(exc)
+            self.after(0, lambda: self._on_analysis_error(message))
+            return
+        self.after(0, lambda: self._on_analysis_done(run_name, result))
+
+    def _on_analysis_done(self, run_name: str, result: str) -> None:
+        self._reset_analyze_button()
+        self._show_result_window(f"Analysis: {run_name}", result)
+
+    def _on_analysis_error(self, message: str) -> None:
+        self._reset_analyze_button()
+        messagebox.showerror("Analysis failed", message)
+
+    def _reset_analyze_button(self) -> None:
+        self.analyze_button.configure(state="normal", text="Analyze selected run")
+
+    def _show_result_window(self, title: str, body: str) -> None:
+        window = tk.Toplevel(self)
+        window.title(title)
+        window.geometry("640x420")
+        window.configure(bg="#2b2f33")
+
+        text = scrolledtext.ScrolledText(
+            window,
+            wrap="word",
+            bg="#3a3f43",
+            fg="#ffffff",
+            insertbackground="#ffffff",
+            highlightthickness=0,
+            relief="flat",
+        )
+        text.pack(fill=tk.BOTH, expand=True, padx=12, pady=12)
+        text.insert("1.0", body)
+        text.configure(state="disabled")
 
     def _load_settings(self) -> None:
         values = self.controller.get_env_settings()

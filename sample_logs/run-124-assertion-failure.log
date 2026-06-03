@@ -1,0 +1,69 @@
+##[group]Run actions/checkout@v4
+Syncing repository: example-org/example-repo
+Checking out the ref refs/heads/main
+HEAD is now at b27e510 feat: personalize dashboard greeting
+##[endgroup]
+##[group]Run actions/setup-node@v4
+Found in cache @ /opt/hostedtoolcache/node/20.18.0/x64
+Environment details: node v20.18.0, npm 10.8.2
+##[endgroup]
+##[group]Run npm ci
+npm ci
+added 412 packages, and audited 413 packages in 8s
+found 0 vulnerabilities
+##[endgroup]
+##[group]Run npx playwright install --with-deps chromium
+Chromium 131.0.6778.33 (playwright build v1148) downloaded to /home/runner/.cache/ms-playwright/chromium-1148
+##[endgroup]
+##[group]Run npx playwright test --reporter=list
+npx playwright test --reporter=list
+shell: /usr/bin/bash -e {0}
+env:
+  CI: true
+  BASE_URL: http://localhost:3000
+##[endgroup]
+
+Running 24 tests using 4 workers
+
+  ✓   1 [chromium] › auth/login.spec.ts:9:3 › logs in with valid credentials (2.2s)
+  ✓   2 [chromium] › auth/login.spec.ts:21:3 › shows an error for a bad password (1.8s)
+  ✓   3 [chromium] › products/list.spec.ts:8:3 › renders the product grid (1.9s)
+  ✓   4 [chromium] › checkout/cart.spec.ts:31:5 › adds an item to the cart (2.4s)
+  ✘   5 [chromium] › dashboard/greeting.spec.ts:14:3 › greets the signed-in user by name (8.1s)
+  ✓   6 [chromium] › settings/profile.spec.ts:18:3 › updates the display name (2.1s)
+
+  1) [chromium] › dashboard/greeting.spec.ts:14:3 › greets the signed-in user by name ────────────
+
+    Error: Timed out 5000ms waiting for expect(locator).toHaveText(expected)
+
+    Locator:  locator('[data-testid="greeting"]')
+    Expected string: "Welcome back, Ada"
+    Received string: "Welcome back, Guest"
+    Call log:
+      - expect.toHaveText with timeout 5000ms
+      - waiting for locator('[data-testid="greeting"]')
+      -   locator resolved to <h1 data-testid="greeting">Welcome back, Guest</h1>
+      -   unexpected value "Welcome back, Guest"
+      -   locator resolved to <h1 data-testid="greeting">Welcome back, Guest</h1>
+      -   unexpected value "Welcome back, Guest"
+      (… retries until timeout …)
+
+      11 | test('greets the signed-in user by name', async ({ page }) => {
+      12 |   await loginAs(page, { name: 'Ada' });
+      13 |   await page.goto('/dashboard');
+    > 14 |   await expect(page.getByTestId('greeting')).toHaveText('Welcome back, Ada');
+         |                                              ^
+      15 | });
+      16 |
+
+        at /home/runner/work/example-repo/example-repo/tests/dashboard/greeting.spec.ts:14:46
+
+    attachment #1: trace (application/zip) ──────────────────────────────────────────────────────
+    test-results/dashboard-greeting-greets-the-signed-in-user-by-name-chromium/trace.zip
+    ─────────────────────────────────────────────────────────────────────────────────────────────
+
+  1 failed
+    [chromium] › dashboard/greeting.spec.ts:14:3 › greets the signed-in user by name
+  23 passed (1.5m)
+
+##[error]Process completed with exit code 1.

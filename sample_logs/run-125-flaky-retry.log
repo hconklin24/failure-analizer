@@ -1,0 +1,63 @@
+##[group]Run actions/checkout@v4
+Syncing repository: example-org/example-repo
+Checking out the ref refs/heads/main
+HEAD is now at 9ddac41 chore: bump dependencies
+##[endgroup]
+##[group]Run actions/setup-node@v4
+Found in cache @ /opt/hostedtoolcache/node/20.18.0/x64
+Environment details: node v20.18.0, npm 10.8.2
+##[endgroup]
+##[group]Run npm ci
+npm ci
+added 412 packages, and audited 413 packages in 8s
+found 0 vulnerabilities
+##[endgroup]
+##[group]Run npx playwright install --with-deps chromium
+Chromium 131.0.6778.33 (playwright build v1148) downloaded to /home/runner/.cache/ms-playwright/chromium-1148
+##[endgroup]
+##[group]Run npx playwright test --reporter=list
+npx playwright test --reporter=list
+shell: /usr/bin/bash -e {0}
+env:
+  CI: true
+  BASE_URL: http://localhost:3000
+##[endgroup]
+
+Running 24 tests using 4 workers
+
+  ✓   1 [chromium] › auth/login.spec.ts:9:3 › logs in with valid credentials (2.1s)
+  ✓   2 [chromium] › products/list.spec.ts:8:3 › renders the product grid (1.8s)
+  ✓   3 [chromium] › checkout/cart.spec.ts:31:5 › adds an item to the cart (2.5s)
+  ✘   4 [chromium] › checkout/payment.spec.ts:40:5 › completes a card payment (retry #1) (30.4s)
+  ✓   4 [chromium] › checkout/payment.spec.ts:40:5 › completes a card payment (6.2s)
+  ✓   5 [chromium] › dashboard/greeting.spec.ts:14:3 › greets the signed-in user (1.6s)
+
+  1) [chromium] › checkout/payment.spec.ts:40:5 › completes a card payment ───────────────────────
+
+    Retry #1 ──────────────────────────────────────────────────────────────────────────────────
+
+    Error: page.goto: net::ERR_CONNECTION_REFUSED at http://localhost:3000/checkout
+    Call log:
+      - navigating to "http://localhost:3000/checkout", waiting until "load"
+
+      38 | test('completes a card payment', async ({ page }) => {
+      39 |   await loginAs(page, { name: 'Ada' });
+    > 40 |   await page.goto('/checkout');
+         |              ^
+      41 |   await page.getByTestId('card-number').fill('4242424242424242');
+      42 |   await page.getByRole('button', { name: 'Pay now' }).click();
+      43 |   await expect(page.getByText('Payment confirmed')).toBeVisible();
+
+        at /home/runner/work/example-repo/example-repo/tests/checkout/payment.spec.ts:40:14
+
+    attachment #1: trace (application/zip) ──────────────────────────────────────────────────────
+    test-results/checkout-payment-completes-a-card-payment-chromium-retry1/trace.zip
+    ─────────────────────────────────────────────────────────────────────────────────────────────
+
+  1 flaky
+    [chromium] › checkout/payment.spec.ts:40:5 › completes a card payment
+  23 passed (1.7m)
+
+##[warning]1 flaky test detected. The test passed on retry but failed on its first attempt.
+##[notice]To reproduce locally: npx playwright test checkout/payment.spec.ts
+Process completed with exit code 0.

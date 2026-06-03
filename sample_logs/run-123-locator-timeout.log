@@ -1,0 +1,89 @@
+##[group]Run actions/checkout@v4
+Syncing repository: example-org/example-repo
+Getting Git version info
+Fetching the repository
+Checking out the ref refs/heads/main
+HEAD is now at 4f1c9ad fix: tweak cart layout
+##[endgroup]
+##[group]Run actions/setup-node@v4
+Found in cache @ /opt/hostedtoolcache/node/20.18.0/x64
+Environment details: node v20.18.0, npm 10.8.2
+##[endgroup]
+##[group]Run npm ci
+npm ci
+npm warn deprecated inflight@1.0.6: This module is not supported
+added 412 packages, and audited 413 packages in 9s
+found 0 vulnerabilities
+##[endgroup]
+##[group]Run npx playwright install --with-deps chromium
+Installing dependencies...
+Downloading Chromium 131.0.6778.33 (playwright build v1148)
+Chromium 131.0.6778.33 (playwright build v1148) downloaded to /home/runner/.cache/ms-playwright/chromium-1148
+##[endgroup]
+##[group]Run npx playwright test --reporter=list
+npx playwright test --reporter=list
+shell: /usr/bin/bash -e {0}
+env:
+  CI: true
+  BASE_URL: http://localhost:3000
+##[endgroup]
+
+Running 24 tests using 4 workers
+
+  ✓   1 [chromium] › auth/login.spec.ts:9:3 › logs in with valid credentials (2.3s)
+  ✓   2 [chromium] › auth/login.spec.ts:21:3 › shows an error for a bad password (1.7s)
+  ✓   3 [chromium] › auth/logout.spec.ts:12:3 › logs the user out (1.4s)
+  ✓   4 [chromium] › products/list.spec.ts:8:3 › renders the product grid (1.9s)
+  ✓   5 [chromium] › products/detail.spec.ts:10:3 › shows product details (2.0s)
+  ✓   6 [chromium] › products/search.spec.ts:15:3 › filters by search term (2.6s)
+  ✘   7 [chromium] › checkout/cart.spec.ts:31:5 › adds an item to the cart (31.2s)
+  ✓   8 [chromium] › checkout/cart.spec.ts:48:5 › removes an item from the cart (2.1s)
+  ✓   9 [chromium] › dashboard/greeting.spec.ts:14:3 › greets the signed-in user (1.6s)
+  ✓  10 [chromium] › settings/profile.spec.ts:18:3 › updates the display name (2.2s)
+
+  1) [chromium] › checkout/cart.spec.ts:31:5 › adds an item to the cart ──────────────────────────
+
+    Error: locator.click: Timeout 30000ms exceeded.
+    Call log:
+      - waiting for locator('[data-testid="add-to-cart"]')
+      -   locator resolved to hidden <button data-testid="add-to-cart" disabled>…</button>
+      - waiting for element to be visible, enabled and stable
+      - element is not visible
+      - retrying click action
+      -   waiting 20ms
+      - waiting for element to be visible, enabled and stable
+      - element is not visible
+      - retrying click action
+      -   waiting 100ms
+      - waiting for element to be visible, enabled and stable
+      - element is not visible
+      - retrying click action
+      -   waiting 500ms
+      (… repeated until timeout …)
+
+      29 |   await page.goto('/products/42');
+      30 |   await expect(page.getByRole('heading', { name: 'Wireless Mouse' })).toBeVisible();
+    > 31 |   await page.locator('[data-testid="add-to-cart"]').click();
+         |                                                      ^
+      32 |   await expect(page.getByTestId('cart-count')).toHaveText('1');
+      33 | });
+      34 |
+
+        at /home/runner/work/example-repo/example-repo/tests/checkout/cart.spec.ts:31:56
+
+    attachment #1: trace (application/zip) ──────────────────────────────────────────────────────
+    test-results/checkout-cart-adds-an-item-to-the-cart-chromium/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/checkout-cart-adds-an-item-to-the-cart-chromium/trace.zip
+
+    ─────────────────────────────────────────────────────────────────────────────────────────────
+    attachment #2: screenshot (image/png) ───────────────────────────────────────────────────────
+    test-results/checkout-cart-adds-an-item-to-the-cart-chromium/test-failed-1.png
+    ─────────────────────────────────────────────────────────────────────────────────────────────
+
+  1 failed
+    [chromium] › checkout/cart.spec.ts:31:5 › adds an item to the cart
+  23 passed (1.6m)
+
+##[error]Process completed with exit code 1.
