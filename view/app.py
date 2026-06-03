@@ -1,0 +1,157 @@
+from __future__ import annotations
+
+import tkinter as tk
+from tkinter import ttk, messagebox
+
+from controller.main_controller import MainController
+
+
+class FailureAnalyzerApp(tk.Tk):
+    def __init__(self) -> None:
+        super().__init__()
+        # Use a stable ttk theme and explicit colors so widgets render
+        # correctly in macOS dark mode.
+        try:
+            style = ttk.Style()
+            style.theme_use("clam")
+            style.configure("TFrame", background="#2b2f33")
+            style.configure("TLabel", background="#2b2f33", foreground="#ffffff")
+            style.configure("TEntry", fieldbackground="#3a3f43", foreground="#ffffff")
+            style.configure("TButton", background="#3a3f43", foreground="#ffffff")
+            style.configure("TNotebook", background="#2b2f33")
+        except Exception:
+            # If styling fails for some reason, fall back silently.
+            pass
+
+        self.title("Failure Analyzer")
+        self.geometry("700x480")
+        self.resizable(False, False)
+        self.configure(bg="#2b2f33")
+
+        self.controller = MainController()
+        self.env_entries: dict[str, tk.Entry] = {}
+
+        self._build_ui()
+        self._load_settings()
+
+    def _build_ui(self) -> None:
+        notebook = ttk.Notebook(self)
+        notebook.pack(fill=tk.BOTH, expand=True, padx=12, pady=12)
+
+        notebook.add(self._build_runs_tab(notebook), text="Runs")
+        notebook.add(self._build_settings_tab(notebook), text="Settings")
+
+    def _build_runs_tab(self, parent: ttk.Notebook) -> ttk.Frame:
+        frame = ttk.Frame(parent)
+
+        source_label = ttk.Label(frame, text="Pipeline source:")
+        source_label.grid(row=0, column=0, sticky="w", pady=(12, 4))
+
+        self.source_combo = ttk.Combobox(
+            frame,
+            values=self.controller.get_run_sources(),
+            state="readonly",
+            width=24,
+        )
+        self.source_combo.current(0)
+        self.source_combo.grid(row=0, column=1, sticky="w", padx=(4, 0), pady=(12, 4))
+
+        load_button = ttk.Button(frame, text="Refresh runs", command=self._refresh_runs)
+        load_button.grid(row=0, column=2, sticky="e", padx=(8, 0), pady=(12, 4))
+
+        runs_label = ttk.Label(frame, text="Available runs:")
+        runs_label.grid(row=1, column=0, columnspan=3, sticky="w", pady=(10, 4))
+
+        self.runs_listbox = tk.Listbox(
+            frame,
+            height=12,
+            width=80,
+            bg="#3a3f43",
+            fg="#ffffff",
+            selectbackground="#5a5f64",
+            selectforeground="#ffffff",
+            highlightthickness=0,
+        )
+        self.runs_listbox.grid(row=2, column=0, columnspan=3, sticky="nsew")
+
+        analyze_button = ttk.Button(frame, text="Analyze selected run", command=self._analyze_selected_run)
+        analyze_button.grid(row=3, column=2, sticky="e", pady=(10, 12))
+
+        frame.columnconfigure(1, weight=1)
+        frame.rowconfigure(2, weight=1)
+
+        self._refresh_runs()
+        return frame
+
+    def _build_settings_tab(self, parent: ttk.Notebook) -> ttk.Frame:
+        frame = ttk.Frame(parent)
+
+        description = ttk.Label(
+            frame,
+            text="Manage pipeline environment variables and model settings.",
+            wraplength=640,
+            justify="left",
+        )
+        description.grid(row=0, column=0, columnspan=2, sticky="w", pady=(12, 14))
+
+        keys = [
+            "CLAUDE_API_KEY",
+            "ADO_ORG_URL",
+            "ADO_PROJECT",
+            "GITHUB_TOKEN",
+            "MODEL_NAME",
+        ]
+
+        for index, key in enumerate(keys, start=1):
+            label = ttk.Label(frame, text=f"{key}:")
+            label.grid(row=index, column=0, sticky="w", padx=(0, 8), pady=6)
+
+            entry = ttk.Entry(frame, width=56)
+            entry.grid(row=index, column=1, sticky="w", pady=6)
+            self.env_entries[key] = entry
+
+        save_button = ttk.Button(frame, text="Save settings", command=self._save_settings)
+        save_button.grid(row=len(keys) + 1, column=1, sticky="e", pady=(18, 12))
+
+        reload_button = ttk.Button(frame, text="Reload from .env", command=self._load_settings)
+        reload_button.grid(row=len(keys) + 1, column=0, sticky="w", pady=(18, 12))
+
+        return frame
+
+    def _refresh_runs(self) -> None:
+        self.runs_listbox.delete(0, tk.END)
+        for run in self.controller.get_available_runs():
+            self.runs_listbox.insert(tk.END, run)
+        # Auto-select the first available run so it is visible immediately.
+        if self.runs_listbox.size() > 0:
+            self.runs_listbox.selection_set(0)
+            self.runs_listbox.activate(0)
+
+    def _analyze_selected_run(self) -> None:
+        selection = self.runs_listbox.curselection()
+        if not selection:
+            messagebox.showwarning("No selection", "Please choose a run to analyze.")
+            return
+
+        run_name = self.runs_listbox.get(selection[0])
+        messagebox.showinfo("Analyze", f"Ready to analyze: {run_name}")
+
+    def _load_settings(self) -> None:
+        values = self.controller.get_env_settings()
+        for key, entry in self.env_entries.items():
+            entry.delete(0, tk.END)
+            entry.insert(0, values.get(key, ""))
+
+    def _save_settings(self) -> None:
+        values = {key: entry.get().strip() for key, entry in self.env_entries.items()}
+        self.controller.save_env_settings(values)
+        messagebox.showinfo("Settings saved", "Environment variables were saved to .env")
+
+
+def main() -> None:
+    app = FailureAnalyzerApp()
+    app.mainloop()
+
+
+if __name__ == "__main__":
+    main()
