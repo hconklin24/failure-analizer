@@ -1,0 +1,181 @@
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+from typing import List, Sequence
+
+"""Deterministic verifier for an evidence-only analysis output.
+
+This is the runtime counterpart to the structural instruction-set tests: those
+check that the *prompt* demands cited evidence; this checks that a given *output*
+actually complied. It runs no agent — it is a pure function over text, so it is
+fully unit-testable, and it can be used as a guardrail to reject any answer that
+violates the evidence contract.
+
+Pure-structural core: it verifies what can be checked from the output text plus
+the log it was given. Resolving ``path:line`` source citations against an actual
+Azure checkout is intentionally out of scope here and can layer on later.
+"""
+
+# Speculation markers the agent's own prose must not contain. Tunable: each match
+# reports the term, so false positives are visible and the list can be adjusted.
+# "should" is deliberately excluded — it is too common in legitimate evidence
+# phrasing to ban without heavy false positives.
+DEFAULT_HEDGING_TERMS: tuple[str, ...] = (
+    "likely",
+    "unlikely",
+    "probably",
+    "presumably",
+    "perhaps",
+    "maybe",
+    "i suspect",
+    "i think",
+    "i believe",
+    "i assume",
+    "appears to",
+    "seems",
+    "speculate",
+    "speculation",
+    "my guess",
+)
+
+# The two permitted conclusion verdicts.
+VERDICTS: tuple[str, ...] = ("EVIDENCE-BACKED CAUSE", "INSUFFICIENT EVIDENCE")
+
+# Markers that introduce a quoted line lifted from the run logs.
+_CITATION_MARKERS = ("log/trace", "logcat", "console", "trace", "log")
+_CITATION_RE = re.compile(
+    r"\b(?:" + "|".join(_CITATION_MARKERS) + r")\s*[:\-—]?\s*\"([^\"]+)\"",
+    re.IGNORECASE,
+)
+_QUOTED_SPAN_RE = re.compile(r"\"[^\"]*\"")
+
+
+@dataclass(frozen=True)
+class Violation:
+    """A single breach of the evidence contract."""
+
+    kind: str  # "hedging" | "conclusion" | "citation"
+    message: str
+
+    def __str__(self) -> str:
+        return f"[{self.kind}] {self.message}"
+
+
+def _normalize_ws(text: str) -> str:
+    return re.sub(r"\s+", " ", text).strip()
+
+
+def find_hedging(
+    prose: str, terms: Sequence[str] = DEFAULT_HEDGING_TERMS
+) -> List[Violation]:
+    """Return one violation per distinct hedging term found in ``prose``.
+
+    Scan only text the agent asserts in its own voice — strip quoted citations
+    first (see ``verify_analysis``) so a banned word inside a cited log line is
+    not mistaken for the agent speculating.
+    """
+    violations: List[Violation] = []
+    seen: set[str] = set()
+    for term in terms:
+        key = term.lower()
+        if key in seen:
+            continue
+        if re.search(r"\b" + re.escape(term) + r"\b", prose, re.IGNORECASE):
+            seen.add(key)
+            violations.append(
+                Violation("hedging", f'banned hedging/speculation term: "{term}"')
+            )
+    return violations
+
+
+def _conclusion_section(output: str) -> str | None:
+    heading = re.search(r"(?im)^[ \t]*##[ \t]+Conclusion[ \t]*$", output)
+    if heading is None:
+        return None
+    start = heading.end()
+    nxt = re.search(r"(?im)^[ \t]*##[ \t]+\S", output[start:])
+    end = start + nxt.start() if nxt else len(output)
+    return output[start:end]
+
+
+def check_conclusion(output: str) -> List[Violation]:
+    """Verify the output has a Conclusion stating exactly one licensed verdict."""
+    section = _conclusion_section(output)
+    if section is None:
+        return [Violation("conclusion", "missing '## Conclusion' section")]
+
+    present = [verdict for verdict in VERDICTS if verdict in section]
+    if not present:
+        return [
+            Violation(
+                "conclusion",
+                "conclusion states neither EVIDENCE-BACKED CAUSE nor "
+                "INSUFFICIENT EVIDENCE",
+            )
+        ]
+    if len(present) > 1:
+        return [
+            Violation(
+                "conclusion",
+                "conclusion states both verdicts; exactly one is allowed",
+            )
+        ]
+    return []
+
+
+def find_verdict(output: str) -> str | None:
+    """Return the single conclusion verdict present, or None if absent/ambiguous."""
+    section = _conclusion_section(output)
+    if section is None:
+        return None
+    present = [verdict for verdict in VERDICTS if verdict in section]
+    return present[0] if len(present) == 1 else None
+
+
+def check_citations(output: str, log_text: str) -> List[Violation]:
+    """Verify every quoted log citation resolves to the provided log text.
+
+    Quotes are matched after whitespace normalization, so the agent may trim a
+    log line's indentation. Template placeholders like ``"<quoted line>"`` are
+    ignored.
+    """
+    normalized_log = _normalize_ws(log_text)
+    violations: List[Violation] = []
+    for quote in _CITATION_RE.findall(output):
+        needle = _normalize_ws(quote)
+        if not needle or (needle.startswith("<") and needle.endswith(">")):
+            continue
+        if needle not in normalized_log:
+            violations.append(
+                Violation(
+                    "citation",
+                    f'log citation not found in the provided log: "{quote}"',
+                )
+            )
+    return violations
+
+
+def verify_analysis(
+    output: str,
+    log_text: str = "",
+    *,
+    hedging_terms: Sequence[str] = DEFAULT_HEDGING_TERMS,
+) -> List[Violation]:
+    """Return every evidence-contract violation in ``output`` (empty == clean)."""
+    prose = _QUOTED_SPAN_RE.sub(" ", output)  # exempt cited evidence from hedging
+    return (
+        find_hedging(prose, hedging_terms)
+        + check_conclusion(output)
+        + check_citations(output, log_text)
+    )
+
+
+def is_evidence_compliant(
+    output: str,
+    log_text: str = "",
+    *,
+    hedging_terms: Sequence[str] = DEFAULT_HEDGING_TERMS,
+) -> bool:
+    """True when ``output`` has no evidence-contract violations."""
+    return not verify_analysis(output, log_text, hedging_terms=hedging_terms)

@@ -8,6 +8,7 @@ from typing import List, Dict
 import platformdirs
 
 from model.claude_agent_launcher import ClaudeAgentLauncher
+from model.eval_harness import EvalCase, EvalReport, run_evaluation
 
 from .settings_controller import EnvSettingsController
 
@@ -32,6 +33,15 @@ class MainController:
         "example-repo/Run #124": "run-124-assertion-failure.log",
         "example-repo/Run #125": "run-125-flaky-retry.log",
     }
+
+    # Layer-4 eval fixtures. The bundled logs are Playwright reporter output, so
+    # the Playwright agent is used. expected_verdict is left unset for now
+    # (compliance is scored; correctness labels can be added per case later).
+    EVAL_CASES = [
+        EvalCase("example-repo/Run #123", SAMPLE_LOGS_DIR / "run-123-locator-timeout.log", "playwright", "GitHub"),
+        EvalCase("example-repo/Run #124", SAMPLE_LOGS_DIR / "run-124-assertion-failure.log", "playwright", "GitHub"),
+        EvalCase("example-repo/Run #125", SAMPLE_LOGS_DIR / "run-125-flaky-retry.log", "playwright", "GitHub"),
+    ]
 
     def __init__(self) -> None:
         self.settings = EnvSettingsController()
@@ -71,6 +81,23 @@ class MainController:
             "logs": logs,
         }
         return launcher.launch_agent(model, self.ANALYSIS_PROMPT, context=context)
+
+    def eval_case_count(self) -> int:
+        """Number of API calls a full evaluation run will make."""
+        return len(self.EVAL_CASES)
+
+    def run_evaluations(self) -> EvalReport:
+        """Run the Layer-4 behavioral evals (real API calls, scored by the verifier).
+
+        Opt-in and expensive — the view gates this behind a checkbox and a
+        confirmation. One call per case, no repeat multiplier. Raises on a missing
+        API key (the launcher does), like analyze_run.
+        """
+        self._apply_env_settings()
+
+        model = os.environ.get("MODEL_NAME") or ClaudeAgentLauncher.DEFAULT_MODEL
+        launcher = ClaudeAgentLauncher(model=model)
+        return run_evaluation(self.EVAL_CASES, launcher, model=model)
 
     def _apply_env_settings(self) -> None:
         """Load saved settings from .env into the process environment."""

@@ -20,12 +20,13 @@ class FailureAnalyzerApp(tk.Tk):
             style.configure("TEntry", fieldbackground="#3a3f43", foreground="#ffffff")
             style.configure("TButton", background="#3a3f43", foreground="#ffffff")
             style.configure("TNotebook", background="#2b2f33")
+            style.configure("TCheckbutton", background="#2b2f33", foreground="#ffffff")
         except Exception:
             # If styling fails for some reason, fall back silently.
             pass
 
         self.title("Failure Analyzer")
-        self.geometry("700x480")
+        self.geometry("700x560")
         self.resizable(False, False)
         self.configure(bg="#2b2f33")
 
@@ -118,6 +119,39 @@ class FailureAnalyzerApp(tk.Tk):
         reload_button = ttk.Button(frame, text="Reload from .env", command=self._load_settings)
         reload_button.grid(row=len(keys) + 1, column=0, sticky="w", pady=(18, 12))
 
+        # --- Evaluations (Layer 4) — opt-in because it makes real API calls ----
+        # The toggle is intentionally not persisted: it defaults off every session
+        # so evaluations can never run unattended from a stale setting.
+        self.evals_enabled = tk.BooleanVar(value=False)
+
+        ttk.Separator(frame, orient="horizontal").grid(
+            row=len(keys) + 2, column=0, columnspan=2, sticky="ew", pady=(8, 10)
+        )
+
+        evals_label = ttk.Label(
+            frame,
+            text=(
+                "Evaluations run the analysis agent against the bundled sample "
+                "logs and score each output. This makes real Claude API calls "
+                "and consumes tokens."
+            ),
+            wraplength=640,
+            justify="left",
+        )
+        evals_label.grid(row=len(keys) + 3, column=0, columnspan=2, sticky="w", pady=(0, 6))
+
+        enable_check = ttk.Checkbutton(
+            frame,
+            text="Enable evaluations (off by default each session)",
+            variable=self.evals_enabled,
+        )
+        enable_check.grid(row=len(keys) + 4, column=0, columnspan=2, sticky="w")
+
+        self.run_evals_button = ttk.Button(
+            frame, text="Run evaluations", command=self._run_evaluations
+        )
+        self.run_evals_button.grid(row=len(keys) + 5, column=0, sticky="w", pady=(8, 12))
+
         return frame
 
     def _refresh_runs(self) -> None:
@@ -165,6 +199,49 @@ class FailureAnalyzerApp(tk.Tk):
 
     def _reset_analyze_button(self) -> None:
         self.analyze_button.configure(state="normal", text="Analyze selected run")
+
+    def _run_evaluations(self) -> None:
+        if not self.evals_enabled.get():
+            messagebox.showinfo(
+                "Evaluations disabled",
+                "Tick 'Enable evaluations' first — this makes real API calls "
+                "that consume tokens.",
+            )
+            return
+
+        count = self.controller.eval_case_count()
+        proceed = messagebox.askyesno(
+            "Run evaluations?",
+            f"This will make {count} real Claude API call(s) and consume tokens.\n\n"
+            "Continue?",
+        )
+        if not proceed:
+            return
+
+        self.run_evals_button.configure(state="disabled", text="Running…")
+        thread = threading.Thread(target=self._run_evaluations_worker, daemon=True)
+        thread.start()
+
+    def _run_evaluations_worker(self) -> None:
+        try:
+            report = self.controller.run_evaluations()
+        except Exception as exc:  # surface API/key errors in the UI
+            message = str(exc)
+            self.after(0, lambda: self._on_evals_error(message))
+            return
+        text = report.format_text()
+        self.after(0, lambda: self._on_evals_done(text))
+
+    def _on_evals_done(self, text: str) -> None:
+        self._reset_evals_button()
+        self._show_result_window("Evaluation report", text)
+
+    def _on_evals_error(self, message: str) -> None:
+        self._reset_evals_button()
+        messagebox.showerror("Evaluation failed", message)
+
+    def _reset_evals_button(self) -> None:
+        self.run_evals_button.configure(state="normal", text="Run evaluations")
 
     def _show_result_window(self, title: str, body: str) -> None:
         window = tk.Toplevel(self)
