@@ -124,6 +124,15 @@ def check_conclusion(output: str) -> List[Violation]:
     return []
 
 
+def find_verdict(output: str) -> str | None:
+    """Return the single conclusion verdict present, or None if absent/ambiguous."""
+    section = _conclusion_section(output)
+    if section is None:
+        return None
+    present = [verdict for verdict in VERDICTS if verdict in section]
+    return present[0] if len(present) == 1 else None
+
+
 def check_citations(output: str, log_text: str) -> List[Violation]:
     """Verify every quoted log citation resolves to the provided log text.
 
