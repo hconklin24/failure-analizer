@@ -118,6 +118,13 @@ class MainControllerTest(unittest.TestCase):
 
         self.assertEqual(resolved, cache_root / "logs")
 
+    def test_get_analysis_agents_lists_every_subagent(self) -> None:
+        agents = self.controller.get_analysis_agents()
+        keys = [key for key, _ in agents]
+        self.assertEqual(set(keys), {"playwright", "espresso-compose", "xcuitest"})
+        # Each carries a human-readable display name.
+        self.assertTrue(all(name for _, name in agents))
+
     # ------------------------------------------- positive: analyze_run (mocked API)
     @patch("model.claude_agent_launcher.anthropic.Anthropic")
     def test_analyze_run_returns_model_text(self, mock_anthropic) -> None:
@@ -127,20 +134,30 @@ class MainControllerTest(unittest.TestCase):
         client.messages.create.return_value = SimpleNamespace(content=[text_block])
         mock_anthropic.return_value = client
 
-        result = self.controller.analyze_run("example-repo/Run #123", "GitHub")
+        result = self.controller.analyze_run(
+            "example-repo/Run #123", "GitHub", "playwright"
+        )
 
         self.assertEqual(result, "Root cause: selector drift.")
-        # The run's log text and the analysis prompt are forwarded to the API.
-        sent = client.messages.create.call_args.kwargs["messages"][0]["content"]
-        self.assertIn("locator.click: Timeout 30000ms exceeded", sent)
-        self.assertIn("CI/CD failure analysis assistant", sent)
+        kwargs = client.messages.create.call_args.kwargs
+        # The selected sub-agent's instruction set is the system prompt...
+        self.assertIn("evidence-only", kwargs["system"].lower())
+        # ...and the run's log rides in the user message.
+        user_content = kwargs["messages"][0]["content"]
+        self.assertIn("locator.click: Timeout 30000ms exceeded", user_content)
 
     # ------------------------------------------------------ negative: analyze_run
     def test_analyze_run_missing_api_key_raises(self) -> None:
         # No CLAUDE_API_KEY in env, and the isolated .env is empty.
         os.environ.pop("CLAUDE_API_KEY", None)
         with self.assertRaises(EnvironmentError):
-            self.controller.analyze_run("example-repo/Run #123", "GitHub")
+            self.controller.analyze_run("example-repo/Run #123", "GitHub", "playwright")
+
+    def test_analyze_run_unknown_agent_raises(self) -> None:
+        # An unknown agent fails fast (KeyError from the library) before any call.
+        os.environ["CLAUDE_API_KEY"] = "sk-test"
+        with self.assertRaises(KeyError):
+            self.controller.analyze_run("example-repo/Run #123", "GitHub", "selenium")
 
 
 if __name__ == "__main__":

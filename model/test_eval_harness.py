@@ -13,10 +13,10 @@ class _StubLauncher:
     def __init__(self, outputs: dict[str, object], model: str = "claude-opus-4-8") -> None:
         self.model = model
         self._outputs = outputs
-        self.calls: list[tuple[str, str, dict | None]] = []
+        self.calls: list[tuple] = []
 
-    def launch_agent(self, agent_name, prompt, context=None, metadata=None):
-        self.calls.append((agent_name, prompt, context))
+    def launch_agent(self, agent_name, prompt, context=None, metadata=None, system=None):
+        self.calls.append((agent_name, prompt, context, system))
         out = self._outputs[context["run"]]
         if isinstance(out, Exception):
             raise out
@@ -73,9 +73,10 @@ class EvalHarnessTest(unittest.TestCase):
     def test_launcher_receives_instructions_and_log(self) -> None:
         launcher = _StubLauncher({self.case.name: COMPLIANT})
         run_evaluation([self.case], launcher, model=launcher.model)
-        agent_name, prompt, context = launcher.calls[0]
+        agent_name, prompt, context, system = launcher.calls[0]
         self.assertEqual(agent_name, launcher.model)
-        self.assertIn("evidence-only", prompt.lower())  # the instruction set
+        # The instruction set is the system prompt; the log rides in the context.
+        self.assertIn("evidence-only", system.lower())
         self.assertIn("Timeout 30000ms exceeded", context["logs"])
 
     def test_expected_verdict_match_passes(self) -> None:

@@ -3,6 +3,15 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Dict, List
 
+# Short user-message lead sent alongside a sub-agent's instruction set (which is
+# the system prompt). The instruction set defines the role and output contract;
+# this just points the agent at the run. Shared by the live analyze path and the
+# eval harness so both exercise the same calling convention.
+ANALYSIS_DIRECTIVE = (
+    "Analyze the failed pipeline run described below, following your instructions "
+    "exactly. Ground every statement in the evidence provided; do not speculate."
+)
+
 
 class InstructionLibrary:
     """Loads specialized failure-analysis instruction sets for sub-agents.

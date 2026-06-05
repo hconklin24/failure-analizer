@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Any, List, Optional, Protocol, Sequence
 
 from .citation_verifier import Violation, find_verdict, verify_analysis
-from .instruction_library import InstructionLibrary
+from .instruction_library import ANALYSIS_DIRECTIVE, InstructionLibrary
 
 """Layer-4 behavioral eval harness.
 
@@ -30,6 +30,7 @@ class _Launcher(Protocol):
         prompt: str,
         context: Optional[dict[str, Any]] = None,
         metadata: Optional[dict[str, Any]] = None,
+        system: Optional[str] = None,
     ) -> str: ...
 
 
@@ -135,8 +136,9 @@ def run_evaluation(
             log_text = case.log_path.read_text(encoding="utf-8")
             output = launcher.launch_agent(
                 model,
-                instructions,
+                ANALYSIS_DIRECTIVE,
                 context={"source": case.source, "run": case.name, "logs": log_text},
+                system=instructions,
             )
             results.append(
                 EvalResult(
