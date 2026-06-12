@@ -44,11 +44,16 @@ VERDICTS: tuple[str, ...] = ("EVIDENCE-BACKED CAUSE", "INSUFFICIENT EVIDENCE")
 
 # Markers that introduce a quoted line lifted from the run logs.
 _CITATION_MARKERS = ("log/trace", "logcat", "console", "trace", "log")
+# A citation never spans a line break (`[^"\n]`): this keeps a marker word that
+# happens to appear *inside* an unrelated quote — e.g. `("attachment #1: trace")`
+# — from opening a span that swallows the rest of the document up to the next
+# quote several paragraphs away.
 _CITATION_RE = re.compile(
-    r"\b(?:" + "|".join(_CITATION_MARKERS) + r")\s*[:\-—]?\s*\"([^\"]+)\"",
+    r"\b(?:" + "|".join(_CITATION_MARKERS) + r")\s*[:\-—]?\s*\"([^\"\n]+)\"",
     re.IGNORECASE,
 )
 _QUOTED_SPAN_RE = re.compile(r"\"[^\"]*\"")
+_BACKTICK_RE = re.compile(r"`+")
 
 
 @dataclass(frozen=True)
@@ -64,6 +69,13 @@ class Violation:
 
 def _normalize_ws(text: str) -> str:
     return re.sub(r"\s+", " ", text).strip()
+
+
+def _strip_markup(text: str) -> str:
+    """Strip markdown code-span backticks so a cited line the agent decorated
+    (e.g. wrapping an HTML element in `<button>` backticks) still matches the
+    raw log, which carries no such formatting."""
+    return _BACKTICK_RE.sub("", text)
 
 
 def find_hedging(
@@ -136,23 +148,29 @@ def find_verdict(output: str) -> str | None:
 def check_citations(output: str, log_text: str) -> List[Violation]:
     """Verify every quoted log citation resolves to the provided log text.
 
-    Quotes are matched after whitespace normalization, so the agent may trim a
-    log line's indentation. Template placeholders like ``"<quoted line>"`` are
-    ignored.
+    Matching is tolerant of formatting the agent adds around evidence: quotes
+    are whitespace-normalized and markdown backticks are stripped from both
+    sides, so a cited line the agent wrapped in ``code`` decoration still
+    resolves. Citations never cross a line break (see ``_CITATION_RE``).
+    Template placeholders like ``"<quoted line>"`` are ignored, and a line that
+    cannot be found is reported once even if cited in several sections.
     """
-    normalized_log = _normalize_ws(log_text)
+    clean_log = _normalize_ws(_strip_markup(log_text))
     violations: List[Violation] = []
+    flagged: set[str] = set()
     for quote in _CITATION_RE.findall(output):
-        needle = _normalize_ws(quote)
+        needle = _normalize_ws(_strip_markup(quote))
         if not needle or (needle.startswith("<") and needle.endswith(">")):
             continue
-        if needle not in normalized_log:
-            violations.append(
-                Violation(
-                    "citation",
-                    f'log citation not found in the provided log: "{quote}"',
-                )
+        if needle in clean_log or needle in flagged:
+            continue
+        flagged.add(needle)
+        violations.append(
+            Violation(
+                "citation",
+                f'log citation not found in the provided log: "{quote}"',
             )
+        )
     return violations
 
 

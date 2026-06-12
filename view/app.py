@@ -5,6 +5,7 @@ import tkinter as tk
 from tkinter import ttk, messagebox, scrolledtext
 
 from controller.main_controller import MainController
+from controller.settings_controller import EnvSettingsController
 
 
 class FailureAnalyzerApp(tk.Tk):
@@ -123,7 +124,9 @@ class FailureAnalyzerApp(tk.Tk):
             label = ttk.Label(frame, text=f"{key}:")
             label.grid(row=index, column=0, sticky="w", padx=(0, 8), pady=6)
 
-            entry = ttk.Entry(frame, width=56)
+            # Mask secret values (API key, token) so they aren't shoulder-surfable.
+            show = "*" if key in EnvSettingsController.SECRET_KEYS else ""
+            entry = ttk.Entry(frame, width=56, show=show)
             entry.grid(row=index, column=1, sticky="w", pady=6)
             self.env_entries[key] = entry
 

@@ -8,6 +8,7 @@ from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 from controller.main_controller import MainController
+from controller.secret_store import InMemorySecretStore
 from controller.settings_controller import EnvSettingsController
 
 
@@ -28,9 +29,10 @@ class MainControllerTest(unittest.TestCase):
         os.environ["LOG_DOWNLOAD_DIR"] = str(self.log_dir)
 
         self.controller = MainController()
-        # Isolate settings from any real .env in the working directory.
+        # Isolate settings from any real .env and the real OS keychain.
         self.controller.settings = EnvSettingsController(
-            env_path=self.tmp_path / ".env"
+            env_path=self.tmp_path / ".env",
+            secret_store=InMemorySecretStore(),
         )
 
     def tearDown(self) -> None:

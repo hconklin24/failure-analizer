@@ -1,15 +1,19 @@
 from __future__ import annotations
 
 import unittest
+from pathlib import Path
 
 from model.citation_verifier import (
     Violation,
     check_citations,
     check_conclusion,
     find_hedging,
+    find_verdict,
     is_evidence_compliant,
     verify_analysis,
 )
+
+_REPO = Path(__file__).resolve().parent.parent
 
 # A realistic (whitespace-rich) log the citations must resolve against.
 LOG = (
@@ -159,6 +163,55 @@ class CitationVerifierTest(unittest.TestCase):
         v = Violation("hedging", 'banned hedging/speculation term: "maybe"')
         self.assertIn("hedging", str(v))
         self.assertEqual(len({v, v}), 1)  # frozen dataclass -> hashable
+
+    # -------------------------------------- regression: real recorded output
+    # These shapes came from a real agent run and exposed two false positives
+    # the synthetic fixtures above never triggered. They are now locked in.
+    def test_recorded_real_output_is_compliant(self) -> None:
+        # A real Playwright analysis (record/replay corpus) scored against the
+        # real run log must pass clean: correct verdict, no spurious violations.
+        output = (
+            _REPO / "sample_outputs" / "run-123-locator-timeout.analysis.md"
+        ).read_text(encoding="utf-8")
+        log = (
+            _REPO / "sample_logs" / "run-123-locator-timeout.log"
+        ).read_text(encoding="utf-8")
+
+        self.assertEqual(verify_analysis(output, log), [])
+        self.assertEqual(find_verdict(output), "INSUFFICIENT EVIDENCE")
+
+    def test_marker_word_inside_a_quote_does_not_run_away(self) -> None:
+        # "trace" sits inside a quoted phrase; it must not open a citation that
+        # swallows the rest of the document. There is no real log citation here.
+        output = (
+            '- A `trace.zip` is referenced in the reporter ("attachment #1: '
+            'trace") but its contents were not provided.\n'
+            "## App actions taken\n"
+            "- the element was hidden\n"
+        )
+        self.assertEqual(check_citations(output, LOG), [])
+
+    def test_citation_with_inner_quotes_and_backticks_resolves(self) -> None:
+        # The cited log line itself contains quotes, and the agent wrapped the
+        # element in markdown backticks. It must still resolve to the log.
+        log = (
+            "      -   locator resolved to hidden "
+            '<button data-testid="add-to-cart" disabled>…</button>\n'
+        )
+        output = (
+            "- browser-observed: hidden and disabled — call log "
+            '"locator resolved to hidden `<button data-testid="add-to-cart" '
+            'disabled>…</button>`"\n'
+        )
+        self.assertEqual(check_citations(output, log), [])
+
+    def test_fabricated_citation_with_inner_quotes_is_still_flagged(self) -> None:
+        # Precision guard: tolerance for formatting must not let a genuinely
+        # invented line through just because it contains a quote.
+        output = '- call log "invented <span foo="bar"> line not in the log"'
+        violations = check_citations(output, LOG)
+        self.assertEqual(len(violations), 1)
+        self.assertEqual(violations[0].kind, "citation")
 
 
 if __name__ == "__main__":
