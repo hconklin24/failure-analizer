@@ -23,6 +23,8 @@ Running 12 tests using 2 workers
       - waiting for getByTestId('Logout')
       - waiting for navigation to "https://auth-dev.example-corp.org/authorize?client_id=AbC123&response_type=code&redirect_uri=https%3A%2F%2Flocalhost%3A3000%2Fcallback&scope=openid%20profile" to finish...
       - navigated to "https://auth-dev.example-corp.org/authorize?client_id=AbC123&response_type=code&redirect_uri=https%3A%2F%2Flocalhost%3A3000%2Fcallback&scope=openid%20profile"
+      - navigated to "https://auth-dev.example-corp.org/u/error?error=invalid_request"
+      - page error: "Callback URL mismatch. redirect_uri https://localhost:3000/callback is not in the allowed callback URLs for client AbC123"
 
       14 |   await page.goto('/app');
       15 |   await page.getByRole('textbox', { name: /email/i }).fill(process.env.E2E_USER);

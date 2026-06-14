@@ -7,6 +7,7 @@ from typing import List, Dict
 
 import platformdirs
 
+from model.ado_pipeline_log_provider import AdoPipelineLogProvider
 from model.claude_agent_launcher import ClaudeAgentLauncher
 from model.eval_harness import EvalCase, EvalReport, run_evaluation
 from model.instruction_library import ANALYSIS_DIRECTIVE, InstructionLibrary
@@ -18,6 +19,11 @@ class MainController:
     """Application controller for the failure analysis GUI."""
 
     APP_NAME = "FailureAnalyzer"
+
+    # The Azure DevOps source fetches real pipeline artifacts; this is the
+    # pipeline whose latest build publishes one log artifact per run.
+    ADO_SOURCE = "Azure DevOps"
+    ADO_PIPELINE_NAME = "failure-analyzer-ci-logs"
 
     # Bundled sample CI logs that stand in for artifacts a real
     # PipelineLogProvider would fetch from the pipeline. _download_run_logs
@@ -52,9 +58,14 @@ class MainController:
     def __init__(self) -> None:
         self.settings = EnvSettingsController()
         self.instructions = InstructionLibrary()
+        # Lazily resolved per session: the ADO provider and the build whose
+        # artifacts back the listed runs. Cached so listing then analyzing a
+        # run doesn't re-resolve the build on every click.
+        self._ado_provider: AdoPipelineLogProvider | None = None
+        self._ado_build_id: int | None = None
 
     def get_run_sources(self) -> List[str]:
-        return ["Azure DevOps", "GitHub"]
+        return [self.ADO_SOURCE, "GitHub"]
 
     def get_analysis_agents(self) -> List[tuple[str, str]]:
         """Return (key, display name) for every framework sub-agent."""
@@ -63,12 +74,20 @@ class MainController:
             for key in self.instructions.available_agents()
         ]
 
-    def get_available_runs(self) -> List[str]:
-        return [
-            "example-repo/Run #123",
-            "example-repo/Run #124",
-            "example-repo/Run #125",
-        ]
+    def get_available_runs(self, source: str | None = None) -> List[str]:
+        """List selectable runs for a pipeline source.
+
+        Runs are sourced live from Azure DevOps: the log artifacts published by
+        the latest build of ``ADO_PIPELINE_NAME``. Other sources list nothing —
+        the bundled sample logs still back the eval harness and the GitHub mock
+        download, but they are no longer surfaced as runs.
+        """
+        if source == self.ADO_SOURCE:
+            self._apply_env_settings()
+            provider = self._get_ado_provider()
+            build_id = self._get_ado_build_id(provider)
+            return provider.list_log_artifacts(str(build_id))
+        return []
 
     def get_env_settings(self) -> Dict[str, str]:
         return self.settings.load_env_vars()
@@ -124,6 +143,40 @@ class MainController:
             if value:
                 os.environ[key] = value
 
+    def _get_ado_provider(self) -> AdoPipelineLogProvider:
+        """Build (once) the ADO provider from the loaded ADO_* settings.
+
+        Assumes ``_apply_env_settings`` has run so the org URL, project, and PAT
+        are in the environment. Raises a clear error when any is missing.
+        """
+        if self._ado_provider is None:
+            org_url = os.environ.get("ADO_ORG_URL", "").strip()
+            project = os.environ.get("ADO_PROJECT", "").strip()
+            pat = os.environ.get("ADO_PAT", "").strip()
+            missing = [
+                name
+                for name, value in (
+                    ("ADO_ORG_URL", org_url),
+                    ("ADO_PROJECT", project),
+                    ("ADO_PAT", pat),
+                )
+                if not value
+            ]
+            if missing:
+                raise ValueError(
+                    "Azure DevOps is not configured. Set "
+                    + ", ".join(missing)
+                    + " in Settings."
+                )
+            self._ado_provider = AdoPipelineLogProvider(org_url, project, pat)
+        return self._ado_provider
+
+    def _get_ado_build_id(self, provider: AdoPipelineLogProvider) -> int:
+        """Resolve and cache the latest build id backing the ADO runs."""
+        if self._ado_build_id is None:
+            self._ado_build_id = provider.latest_build_id(self.ADO_PIPELINE_NAME)
+        return self._ado_build_id
+
     def resolve_log_dir(self) -> Path:
         """Return the directory pipeline logs are downloaded to.
 
@@ -153,13 +206,27 @@ class MainController:
         return f"(No logs found for {run_name} from {source}.)"
 
     def _download_run_logs(self, run_name: str, source: str) -> Path | None:
-        """Mock a PipelineLogProvider download.
+        """Download a run's logs to the resolved download directory.
 
-        Copies the bundled sample artifact for this run into the resolved
-        download directory (``<log_dir>/<source>/<run>.log``) and returns its
-        path. A real provider would fetch from ADO / GitHub Actions to the same
-        location. Returns ``None`` when no logs exist for the run.
+        For Azure DevOps this is a real fetch: the selected ``run_name`` is an
+        artifact name on the latest pipeline build, downloaded via
+        ``AdoPipelineLogProvider`` into the log directory. Other sources copy the
+        bundled sample artifact (the GitHub demo path). Returns the log path, or
+        ``None`` when no logs exist for the run.
         """
+        if source == self.ADO_SOURCE:
+            provider = self._get_ado_provider()
+            build_id = self._get_ado_build_id(provider)
+            # Point the provider at the resolved (and created) log directory.
+            os.environ["LOG_DOWNLOAD_DIR"] = str(self.resolve_log_dir())
+            path = provider.download_artifacts(
+                repository=self.ADO_PIPELINE_NAME,
+                run_id=str(build_id),
+                artifact_name=run_name,
+                output_path_env_var="LOG_DOWNLOAD_DIR",
+            )
+            return Path(path)
+
         filename = self.RUN_LOG_FILES.get(run_name)
         if not filename:
             return None

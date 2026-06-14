@@ -115,6 +115,7 @@ class FailureAnalyzerApp(tk.Tk):
             "CLAUDE_API_KEY",
             "ADO_ORG_URL",
             "ADO_PROJECT",
+            "ADO_PAT",
             "GITHUB_TOKEN",
             "MODEL_NAME",
             "LOG_DOWNLOAD_DIR",
@@ -172,8 +173,16 @@ class FailureAnalyzerApp(tk.Tk):
         return frame
 
     def _refresh_runs(self) -> None:
+        source = self.source_combo.get()
         self.runs_listbox.delete(0, tk.END)
-        for run in self.controller.get_available_runs():
+        # Listing Azure DevOps runs calls out to ADO and can fail on missing
+        # config or connectivity; surface that instead of killing the handler.
+        try:
+            runs = self.controller.get_available_runs(source)
+        except Exception as exc:
+            messagebox.showerror("Could not load runs", str(exc))
+            return
+        for run in runs:
             self.runs_listbox.insert(tk.END, run)
         # Auto-select the first available run so it is visible immediately.
         if self.runs_listbox.size() > 0:
