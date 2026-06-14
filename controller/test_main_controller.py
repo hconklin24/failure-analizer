@@ -49,10 +49,23 @@ class MainControllerTest(unittest.TestCase):
             self.controller.get_run_sources(), ["Azure DevOps", "GitHub"]
         )
 
-    def test_get_available_runs(self) -> None:
-        runs = self.controller.get_available_runs()
-        self.assertEqual(len(runs), 3)
-        self.assertIn("example-repo/Run #123", runs)
+    def test_get_available_runs_non_ado_sources_list_nothing(self) -> None:
+        # Runs are sourced live from Azure DevOps now; other sources (and the
+        # default) surface no runs.
+        self.assertEqual(self.controller.get_available_runs(), [])
+        self.assertEqual(self.controller.get_available_runs("GitHub"), [])
+
+    def test_get_available_runs_ado_lists_artifacts(self) -> None:
+        # Azure DevOps runs come from the latest build's artifacts via the
+        # provider; both provider calls are stubbed so the test stays offline.
+        provider = MagicMock()
+        provider.latest_build_id.return_value = 7
+        provider.list_log_artifacts.return_value = ["pw-api-500-cart", "run-123"]
+        with patch.object(self.controller, "_get_ado_provider", return_value=provider):
+            runs = self.controller.get_available_runs("Azure DevOps")
+
+        self.assertEqual(runs, ["pw-api-500-cart", "run-123"])
+        provider.list_log_artifacts.assert_called_once_with("7")
 
     def test_slug_normalizes_labels(self) -> None:
         self.assertEqual(self.controller._slug("Azure DevOps"), "azure-devops")

@@ -22,12 +22,13 @@ class EnvSettingsController:
         "CLAUDE_API_KEY",
         "ADO_ORG_URL",
         "ADO_PROJECT",
+        "ADO_PAT",
         "GITHUB_TOKEN",
         "MODEL_NAME",
         "LOG_DOWNLOAD_DIR",
     ]
     # Stored in the OS keychain, never written to the plaintext .env.
-    SECRET_KEYS = ("CLAUDE_API_KEY", "GITHUB_TOKEN")
+    SECRET_KEYS = ("CLAUDE_API_KEY", "ADO_PAT", "GITHUB_TOKEN")
 
     def __init__(self, env_path: Path | None = None, secret_store=None) -> None:
         self.env_path = env_path or self.default_env_path()
