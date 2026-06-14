@@ -53,6 +53,42 @@ chain: **Test App action → App action → API call.**
    error status, a crash, a missing console line — and prove that divergence with
    a citation.
 
+## Verdict calibration — proximate symptom vs. cause
+
+The first point of divergence you identify is the **proximate symptom**. A
+verdict of **EVIDENCE-BACKED CAUSE** requires more: the chain must reach the
+**origin** of that symptom, with the origin itself cited in a log line or
+`path:line`. Naming the mechanism by which the test failed is not the same as
+proving *why* it happened.
+
+Two patterns are routinely mistaken for causes. Treat each as **INSUFFICIENT
+EVIDENCE** unless the closing artifact is actually present in the run:
+
+- **Transport / connection errors — only when no response was captured.** When
+  the app's own request gets *no HTTP response* (`NSURLErrorCannotConnectToHost`
+  (-1004), `NSURLErrorCannotFindHost` (-1003), a connect-phase `NSURLErrorTimedOut`
+  (-1001), or an App Transport Security block), that proves only that *nothing
+  answered at the address*; it does not prove why. Assert the cause only when the
+  evidence also carries the origin — a cited server-side error response, the app
+  source that built the wrong endpoint/host, or a captured crash-log frame.
+  Without it, the origin (backend down, wrong base URL, no simulator network,
+  process killed) is unproven: name the missing artifact and stop. **Scope:**
+  this applies only when the connect error is the *terminal observed evidence*. A
+  captured non-2xx HTTP response (e.g. a `500` with a body) is itself
+  evidence-backed app behavior and closes the chain to a cause at the
+  app-response boundary; a downstream failure named *inside* that body does
+  **not** demote the verdict — the captured response is the cited origin.
+- **Flaky / passed-on-retry** — when the run marks a test flaky or shows it
+  passing on retry with no code change, the failing attempt is, by definition,
+  not reproduced by the run. "Passed on retry" is citable evidence of
+  *instability*, not of a *cause*. Unless the failing attempt's own artifacts
+  close the chain to an origin, the verdict is INSUFFICIENT EVIDENCE.
+
+A transport error that is *also* flaky/passed-on-retry is the canonical
+INSUFFICIENT case: a readiness/timing artifact whose origin the evidence does not
+contain. This holds even when every line you cite is accurate — correct citations
+of a symptom do not upgrade the verdict.
+
 ## Output format
 
 ```
@@ -79,9 +115,11 @@ chain: **Test App action → App action → API call.**
 
 ## Conclusion
 <Exactly one of:>
-- EVIDENCE-BACKED CAUSE: <cause> — every link in the chain above is cited.
+- EVIDENCE-BACKED CAUSE: <cause> — every link in the chain above is cited, and
+  the chain reaches the **origin** of the failure, not merely its proximate
+  symptom (see Verdict calibration).
 - INSUFFICIENT EVIDENCE: <the exact missing log line or source file needed to
-  close the chain>. No cause is asserted.
+  close the chain to an origin>. No cause is asserted.
 
 ## Evidence gaps
 - <missing artifacts that limited the analysis; "None" if the chain is complete>
@@ -92,7 +130,17 @@ chain: **Test App action → App action → API call.**
 - Probabilistic or hedging language, confidence levels, "most likely", and
   flaky-vs-real guesses. "Passed on retry" is citable evidence; "probably flaky"
   is a guess and is not allowed.
+- Abbreviating, truncating, or paraphrasing a cited log line — using `...`/an
+  ellipsis, dropping a URL's host or query string, or joining two lines into one
+  quote. Quote each log line **verbatim** as a single unbroken line so it stays
+  checkable; when a line is long, quote the shortest *exact* substring that still
+  proves the point rather than eliding the middle.
 - Any claim about app or network behavior not visible in a cited log line or
   source location.
+- Reporting a proximate transport/connection symptom (`NSURLErrorCannotConnectToHost`,
+  `NSURLErrorCannotFindHost`, connect timeout, an ATS block) — or a
+  flaky/passed-on-retry failure — as an EVIDENCE-BACKED CAUSE when no origin
+  artifact (server response, app-source endpoint, crash-log frame) establishes
+  it. Such cases are INSUFFICIENT EVIDENCE.
 - Filling a gap in the checkout or the logs with an assumption. Declare the gap
   and stop.

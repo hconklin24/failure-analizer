@@ -72,6 +72,43 @@ the depth the available evidence allows; where an artifact is missing, say so.
    test required — a non-2xx response, a console/page error, a missing or extra
    element, an assertion value mismatch — and prove the divergence with a citation.
 
+## Verdict calibration — proximate symptom vs. cause
+
+The first point of divergence you identify is the **proximate symptom**. A
+verdict of **EVIDENCE-BACKED CAUSE** requires more: the chain must reach the
+**origin** of that symptom, with the origin itself cited. Naming the mechanism by
+which the test failed is not the same as proving *why* it happened.
+
+Two patterns are routinely mistaken for causes. Treat each as **INSUFFICIENT
+EVIDENCE** unless the closing artifact is actually present in the run:
+
+- **Transport / connection errors — only when no response was captured.** When
+  the test's own navigation or request gets *no HTTP response*
+  (`ERR_CONNECTION_REFUSED`, `ECONNREFUSED`, DNS failures, TLS errors, or
+  connect-phase timeouts), that proves only that *nothing answered at the
+  address*; it does not prove why. Assert the cause only when the log also
+  carries the origin artifact — a web-server startup/readiness log, a port-bind
+  failure (`EADDRINUSE`), or a process crash/exit. Without it, the origin (server
+  never started, still booting, bound elsewhere, crashed) is unproven: name the
+  missing artifact and stop. **Scope:** this applies only when the connect error
+  is the *terminal observed evidence*. A captured non-2xx HTTP response (e.g. a
+  `500` with a body) is itself evidence-backed app behavior and closes the chain
+  to a cause at the app-response boundary — the endpoint errored. A downstream
+  failure named *inside* that response body (a backend's `ECONNREFUSED` to its
+  database, etc.) is extra depth you may report, but it does **not** demote the
+  verdict: the captured response is the cited origin.
+- **Flaky / passed-on-retry** — when the reporter marks a test `flaky` or shows
+  it passing on retry with no code change, the failing attempt is, by definition,
+  not reproduced by the run. `1 flaky` is citable evidence of *instability*, not
+  of a *cause*. Unless the failing attempt's own artifacts close the chain to an
+  origin, the verdict is INSUFFICIENT EVIDENCE.
+
+A transport error that is *also* flaky/passed-on-retry (a one-attempt
+`ERR_CONNECTION_REFUSED` that then succeeds) is the canonical INSUFFICIENT case:
+a readiness/timing artifact whose origin the log does not contain. This holds
+even when every line you cite is accurate — correct citations of a symptom do
+not upgrade the verdict.
+
 ## Output format
 
 ```
@@ -106,9 +143,12 @@ the depth the available evidence allows; where an artifact is missing, say so.
 
 ## Conclusion
 <Exactly one of:>
-- EVIDENCE-BACKED CAUSE: <cause> — every link in the chain above is cited.
+- EVIDENCE-BACKED CAUSE: <cause> — every link in the chain above is cited, and
+  the chain reaches the **origin** of the failure, not merely its proximate
+  symptom (see Verdict calibration).
 - INSUFFICIENT EVIDENCE: <the exact missing artifact (trace/HAR, console, app
-  source, …) needed to close the chain>. No cause is asserted.
+  source, startup/readiness log, …) needed to close the chain to an origin>. No
+  cause is asserted.
 
 ## Evidence gaps
 - <missing artifacts that limited the analysis; "None" if the chain is complete>
@@ -119,8 +159,17 @@ the depth the available evidence allows; where an artifact is missing, say so.
 - Probabilistic or hedging language, confidence levels, "most likely", and
   flaky-vs-real guesses. "Passed on retry" / "1 flaky" in the reporter is citable
   evidence; "probably flaky" is a guess and is not allowed.
+- Abbreviating, truncating, or paraphrasing a cited log line — using `...`/an
+  ellipsis, dropping a URL's host or query string, or joining two lines into one
+  quote. Quote each log line **verbatim** as a single unbroken line so it stays
+  checkable; when a line is long, quote the shortest *exact* substring that still
+  proves the point rather than eliding the middle.
 - Inferring API calls, status codes, or payloads that are not in a provided
   network capture.
 - Asserting an app-side cause from browser-boundary evidence alone when the proof
   would require app source you do not have. Declare the gap instead.
+- Reporting a proximate transport or environment symptom (connection refused,
+  DNS/TLS failure, connect timeout) — or a flaky/passed-on-retry failure — as an
+  EVIDENCE-BACKED CAUSE when no startup/readiness, port-bind, or crash artifact
+  establishes its origin. Such cases are INSUFFICIENT EVIDENCE.
 - Fabricating source locations for app code that is not in the checkout.
