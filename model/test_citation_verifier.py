@@ -213,6 +213,25 @@ class CitationVerifierTest(unittest.TestCase):
         self.assertEqual(len(violations), 1)
         self.assertEqual(violations[0].kind, "citation")
 
+    # ----- regression: backslash-escaped inner quotes (from the live eval) -----
+    def test_citation_with_backslash_escaped_inner_quotes_resolves(self) -> None:
+        # api-500 eval: the agent cited a log line containing quotes and escaped
+        # the inner quotes (\"). It got the verdict right but the verifier wrongly
+        # flagged the citation. It must now resolve.
+        log = '      -   locator resolved to <span data-testid="cart-count">0</span>\n'
+        output = (
+            '- browser-observed — call log "locator resolved to '
+            '`<span data-testid=\\"cart-count\\">0</span>`"\n'
+        )
+        self.assertEqual(check_citations(output, log), [])
+
+    def test_citation_of_log_line_with_a_quoted_url_resolves(self) -> None:
+        # auth0 eval: the cited call-log line contains a quoted URL; escaping the
+        # inner quotes must not break resolution.
+        log = '      - navigated to "https://auth.example.org/authorize?x=1" to finish\n'
+        output = '- call log "navigated to \\"https://auth.example.org/authorize?x=1\\""\n'
+        self.assertEqual(check_citations(output, log), [])
+
 
 if __name__ == "__main__":
     unittest.main()

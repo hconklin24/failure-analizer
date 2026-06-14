@@ -53,7 +53,11 @@ _CITATION_RE = re.compile(
     re.IGNORECASE,
 )
 _QUOTED_SPAN_RE = re.compile(r"\"[^\"]*\"")
-_BACKTICK_RE = re.compile(r"`+")
+# Decoration the agent may add around a cited line that the raw log never has:
+# markdown backticks and backslash escapes (a model citing a log line that
+# itself contains quotes often emits `\"`). Stripped from both sides before
+# comparison, so it only removes formatting, never content.
+_DECORATION_RE = re.compile(r"[`\\]+")
 
 
 @dataclass(frozen=True)
@@ -72,10 +76,12 @@ def _normalize_ws(text: str) -> str:
 
 
 def _strip_markup(text: str) -> str:
-    """Strip markdown code-span backticks so a cited line the agent decorated
-    (e.g. wrapping an HTML element in `<button>` backticks) still matches the
-    raw log, which carries no such formatting."""
-    return _BACKTICK_RE.sub("", text)
+    """Strip backticks and backslash escapes so a cited line the agent decorated
+    (wrapping an element in `<button>` backticks, or escaping inner quotes as
+    `\\"`) still matches the raw log, which carries no such formatting. Applied
+    symmetrically to the output quote and the log, so it removes decoration, not
+    content."""
+    return _DECORATION_RE.sub("", text)
 
 
 def find_hedging(
