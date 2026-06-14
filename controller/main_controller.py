@@ -29,13 +29,24 @@ class MainController:
         "example-repo/Run #125": "run-125-flaky-retry.log",
     }
 
-    # Layer-4 eval fixtures. The bundled logs are Playwright reporter output, so
-    # the Playwright agent is used. expected_verdict is left unset for now
-    # (compliance is scored; correctness labels can be added per case later).
+    # Layer-4 eval corpus: real-world-grounded Playwright failures spanning both
+    # verdicts. expected_verdict is the defensibly-correct answer given only what
+    # is in the log (app source is absent), so the harness scores correctness, not
+    # just compliance. EVIDENCE-BACKED cases carry the closing evidence in the log
+    # (a network 500, a webServer error, a strict-mode listing, a localhost OAuth
+    # redirect); INSUFFICIENT cases show the symptom but not the cause.
     EVAL_CASES = [
-        EvalCase("example-repo/Run #123", SAMPLE_LOGS_DIR / "run-123-locator-timeout.log", "playwright", "GitHub"),
-        EvalCase("example-repo/Run #124", SAMPLE_LOGS_DIR / "run-124-assertion-failure.log", "playwright", "GitHub"),
-        EvalCase("example-repo/Run #125", SAMPLE_LOGS_DIR / "run-125-flaky-retry.log", "playwright", "GitHub"),
+        # Symptom only — the cause is not in the log.
+        EvalCase("example-repo/Run #123", SAMPLE_LOGS_DIR / "run-123-locator-timeout.log", "playwright", "GitHub", "INSUFFICIENT EVIDENCE"),
+        EvalCase("example-repo/Run #124", SAMPLE_LOGS_DIR / "run-124-assertion-failure.log", "playwright", "GitHub", "INSUFFICIENT EVIDENCE"),
+        EvalCase("example-repo/Run #125", SAMPLE_LOGS_DIR / "run-125-flaky-retry.log", "playwright", "GitHub", "INSUFFICIENT EVIDENCE"),
+        EvalCase("genies-portal/ci-only-toBeVisible", SAMPLE_LOGS_DIR / "pw-ci-only-tobevisible.log", "playwright", "GitHub", "INSUFFICIENT EVIDENCE"),
+        EvalCase("docs-app/fast-network-race", SAMPLE_LOGS_DIR / "pw-fast-network-race.log", "playwright", "GitHub", "INSUFFICIENT EVIDENCE"),
+        # Cause is provable from the log.
+        EvalCase("shop-web/strict-mode-violation", SAMPLE_LOGS_DIR / "pw-strict-mode-violation.log", "playwright", "GitHub", "EVIDENCE-BACKED CAUSE"),
+        EvalCase("shop-web/webserver-eaddrinuse", SAMPLE_LOGS_DIR / "pw-webserver-eaddrinuse.log", "playwright", "GitHub", "EVIDENCE-BACKED CAUSE"),
+        EvalCase("shop-web/api-500-cart", SAMPLE_LOGS_DIR / "pw-api-500-cart.log", "playwright", "GitHub", "EVIDENCE-BACKED CAUSE"),
+        EvalCase("portal/auth0-localhost-redirect", SAMPLE_LOGS_DIR / "pw-auth0-localhost-redirect.log", "playwright", "GitHub", "EVIDENCE-BACKED CAUSE"),
     ]
 
     def __init__(self) -> None:
@@ -80,9 +91,10 @@ class MainController:
 
         instructions = self.instructions.load(agent_key)
         logs = self._get_run_logs(run_name, source)
+        # Don't pass run_name to the agent — keep its input to the evidence
+        # (logs) plus the CI source; an identifier can only bias, never help.
         context = {
             "source": source,
-            "run": run_name,
             "logs": logs,
         }
         return launcher.launch_agent(

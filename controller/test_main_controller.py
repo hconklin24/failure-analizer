@@ -161,6 +161,25 @@ class MainControllerTest(unittest.TestCase):
         with self.assertRaises(KeyError):
             self.controller.analyze_run("example-repo/Run #123", "GitHub", "selenium")
 
+    # ----------------------------------------------------- eval corpus integrity
+    def test_eval_corpus_is_well_formed(self) -> None:
+        # Every fixture file exists, every label is a real verdict, every agent
+        # key is known, and the corpus exercises both verdicts.
+        from model.citation_verifier import VERDICTS
+
+        agent_keys = {key for key, _ in self.controller.get_analysis_agents()}
+        for case in MainController.EVAL_CASES:
+            with self.subTest(case=case.name):
+                self.assertTrue(
+                    case.log_path.exists(), f"missing fixture: {case.log_path}"
+                )
+                self.assertIn(case.agent_key, agent_keys)
+                self.assertIn(case.expected_verdict, VERDICTS)
+
+        self.assertEqual(
+            {c.expected_verdict for c in MainController.EVAL_CASES}, set(VERDICTS)
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

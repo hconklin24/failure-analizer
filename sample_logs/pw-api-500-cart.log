@@ -1,0 +1,47 @@
+##[group]Run npx playwright test --reporter=list
+npx playwright test --reporter=list
+shell: /usr/bin/bash -e {0}
+env:
+  CI: true
+  BASE_URL: http://localhost:3000
+##[endgroup]
+
+Running 24 tests using 4 workers
+
+  ✓   1 [chromium] › auth/login.spec.ts:9:3 › logs in with valid credentials (2.1s)
+  ✓   2 [chromium] › products/detail.spec.ts:10:3 › shows product details (1.9s)
+  ✘   3 [chromium] › checkout/cart.spec.ts:24:5 › adds an item to the cart (6.3s)
+
+  # global fixture logs every non-2xx response (tests/fixtures/network-logger.ts)
+  [network] --> POST http://localhost:3000/api/cart  body={"productId":42,"qty":1}
+  [network] <-- 500 POST http://localhost:3000/api/cart (139ms)
+  [network] <-- body: {"error":"InternalServerError","message":"cart-service: connection to inventory-db refused (ECONNREFUSED 10.0.3.4:5432)"}
+
+  1) [chromium] › checkout/cart.spec.ts:24:5 › adds an item to the cart ───────────────────────────
+
+    Error: Timed out 5000ms waiting for expect(locator).toHaveText(expected)
+
+    Locator: getByTestId('cart-count')
+    Expected string: "1"
+    Received string: "0"
+    Call log:
+      - expect.toHaveText with timeout 5000ms
+      - waiting for getByTestId('cart-count')
+      -   locator resolved to <span data-testid="cart-count">0</span>
+      -   unexpected value "0"
+      -   locator resolved to <span data-testid="cart-count">0</span>
+      -   unexpected value "0"
+
+      22 |   await page.goto('/products/42');
+      23 |   await page.getByTestId('add-to-cart').click();
+    > 24 |   await expect(page.getByTestId('cart-count')).toHaveText('1');
+         |                                                ^
+      25 | });
+
+        at /home/runner/work/shop-web/shop-web/tests/checkout/cart.spec.ts:24:48
+
+  1 failed
+    [chromium] › checkout/cart.spec.ts:24:5 › adds an item to the cart
+  23 passed (1.5m)
+
+##[error]Process completed with exit code 1.

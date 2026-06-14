@@ -134,10 +134,13 @@ def run_evaluation(
         try:
             instructions = library.load(case.agent_key)
             log_text = case.log_path.read_text(encoding="utf-8")
+            # The case name is intentionally NOT passed to the agent: a
+            # descriptive name (e.g. "api-500-cart") would leak the answer. It
+            # stays in the report only. Source is kept (CI annotation format).
             output = launcher.launch_agent(
                 model,
                 ANALYSIS_DIRECTIVE,
-                context={"source": case.source, "run": case.name, "logs": log_text},
+                context={"source": case.source, "logs": log_text},
                 system=instructions,
             )
             results.append(

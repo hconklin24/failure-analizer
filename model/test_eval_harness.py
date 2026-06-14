@@ -8,16 +8,20 @@ from model.eval_harness import EvalCase, EvalReport, EvalResult, run_evaluation
 
 
 class _StubLauncher:
-    """A launcher that returns canned output per case — no network, no tokens."""
+    """A launcher that returns canned outputs in call order — no network, no
+    tokens. Outputs are returned by sequence, never keyed on the case name, so
+    the harness cannot depend on a name the agent must never see."""
 
-    def __init__(self, outputs: dict[str, object], model: str = "claude-opus-4-8") -> None:
+    def __init__(self, outputs, model: str = "claude-opus-4-8") -> None:
         self.model = model
-        self._outputs = outputs
+        self._outputs = list(outputs) if isinstance(outputs, (list, tuple)) else [outputs]
+        self._next = 0
         self.calls: list[tuple] = []
 
     def launch_agent(self, agent_name, prompt, context=None, metadata=None, system=None):
         self.calls.append((agent_name, prompt, context, system))
-        out = self._outputs[context["run"]]
+        out = self._outputs[self._next]
+        self._next += 1
         if isinstance(out, Exception):
             raise out
         return out
@@ -58,7 +62,7 @@ class EvalHarnessTest(unittest.TestCase):
         self.tmp.cleanup()
 
     def _run(self, output) -> EvalResult:
-        launcher = _StubLauncher({self.case.name: output})
+        launcher = _StubLauncher([output])
         report = run_evaluation([self.case], launcher, model=launcher.model)
         return report.results[0]
 
@@ -71,7 +75,7 @@ class EvalHarnessTest(unittest.TestCase):
         self.assertEqual(result.verdict, "INSUFFICIENT EVIDENCE")
 
     def test_launcher_receives_instructions_and_log(self) -> None:
-        launcher = _StubLauncher({self.case.name: COMPLIANT})
+        launcher = _StubLauncher([COMPLIANT])
         run_evaluation([self.case], launcher, model=launcher.model)
         agent_name, prompt, context, system = launcher.calls[0]
         self.assertEqual(agent_name, launcher.model)
@@ -84,7 +88,7 @@ class EvalHarnessTest(unittest.TestCase):
             name="run", log_path=self.log_path, agent_key="playwright",
             source="GitHub", expected_verdict="INSUFFICIENT EVIDENCE",
         )
-        launcher = _StubLauncher({"run": COMPLIANT})
+        launcher = _StubLauncher([COMPLIANT])
         result = run_evaluation([case], launcher, model=launcher.model).results[0]
         self.assertTrue(result.verdict_matches_expected)
         self.assertTrue(result.passed)
@@ -104,7 +108,7 @@ class EvalHarnessTest(unittest.TestCase):
             name="run", log_path=self.log_path, agent_key="playwright",
             source="GitHub", expected_verdict="EVIDENCE-BACKED CAUSE",
         )
-        launcher = _StubLauncher({"run": COMPLIANT})
+        launcher = _StubLauncher([COMPLIANT])
         result = run_evaluation([case], launcher, model=launcher.model).results[0]
         self.assertTrue(result.compliant)
         self.assertFalse(result.verdict_matches_expected)
@@ -123,7 +127,7 @@ class EvalHarnessTest(unittest.TestCase):
             EvalCase("a", self.log_path, "playwright", "GitHub"),
             EvalCase("b", self.log_path, "playwright", "GitHub"),
         ]
-        launcher = _StubLauncher({"a": COMPLIANT, "b": NONCOMPLIANT})
+        launcher = _StubLauncher([COMPLIANT, NONCOMPLIANT])
         report = run_evaluation(cases, launcher, model=launcher.model)
 
         self.assertEqual(report.total, 2)
@@ -138,6 +142,25 @@ class EvalHarnessTest(unittest.TestCase):
 
     def test_empty_report_has_zero_pass_rate(self) -> None:
         self.assertEqual(EvalReport([]).pass_rate, 0.0)
+
+    # ----------------------------------------------------- no-answer-leakage
+    def test_case_name_does_not_leak_into_the_agent_input(self) -> None:
+        # Regression: a descriptive case name must reach the report but never the
+        # agent — otherwise the agent could "pass" by reading the name instead of
+        # analyzing the log, inflating the correctness score.
+        case = EvalCase(
+            name="shop-web/api-500-cart",
+            log_path=self.log_path,
+            agent_key="playwright",
+            source="GitHub",
+        )
+        launcher = _StubLauncher([COMPLIANT])
+        run_evaluation([case], launcher, model=launcher.model)
+
+        _agent, prompt, context, system = launcher.calls[0]
+        seen = " ".join([prompt or "", str(context), system or ""])
+        self.assertNotIn("api-500", seen)
+        self.assertNotIn("shop-web", seen)
 
 
 if __name__ == "__main__":

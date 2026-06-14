@@ -1,0 +1,38 @@
+##[group]Run npx playwright test --reporter=list
+npx playwright test --reporter=list
+shell: /usr/bin/bash -e {0}
+env:
+  CI: true
+##[endgroup]
+
+Running 31 tests using 4 workers
+
+  ✓   6 [chromium] › auth/login.spec.ts:9:3 › logs in with valid credentials (2.4s)
+  ✘   8 [e2e tests logged in] › homePage.auth.spec.ts:20:7 › Home Page Sidebar Navigation Tests › Verify homepage header exists (30.4s)
+
+  1) [chromium] › homePage.auth.spec.ts:20:7 › Home Page Sidebar Navigation Tests › Verify homepage header exists
+
+    Test timeout of 30000ms exceeded.
+
+    Error: Timed out 30000ms waiting for expect(received).toBeVisible()
+    Call log:
+      - expect.toBeVisible with timeout 30000ms
+      - waiting for getByTestId('experience-header')
+      - waiting for getByTestId('experience-header')
+
+      25 |   await page.goto('/home');
+      26 |   const header = page.getByTestId('experience-header');
+    > 27 |   await expect(header).toBeVisible();
+         |                       ^
+      28 | });
+
+        at /home/runner/work/genies-dev-portal/genies-dev-portal/tests/e2e/homePage.auth.spec.ts:27:23
+
+    Note: this test passes locally; it fails only on the GitHub Actions runner.
+    No trace was recorded (trace: 'off') and no console output was captured.
+
+  1 failed
+    [chromium] › homePage.auth.spec.ts:20:7 › Home Page Sidebar Navigation Tests › Verify homepage header exists
+  30 passed (2.1m)
+
+##[error]Process completed with exit code 1.

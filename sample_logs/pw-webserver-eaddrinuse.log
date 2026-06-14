@@ -1,0 +1,31 @@
+##[group]Run npx playwright test
+npx playwright test
+shell: /usr/bin/bash -e {0}
+env:
+  CI: true
+##[endgroup]
+
+Running 24 tests using 4 workers
+
+[WebServer] > shop-web@1.0.0 start
+[WebServer] > next start -p 3000
+[WebServer]
+[WebServer] Error: listen EADDRINUSE: address already in use :::3000
+[WebServer]     at Server.setupListenHandle [as _listen2] (node:net:1817:16)
+[WebServer]     at listenInCluster (node:net:1865:12)
+[WebServer]     at Server.listen (node:net:1953:7)
+[WebServer]     at /home/runner/work/shop-web/shop-web/node_modules/next/dist/server/lib/start-server.js:312:16
+
+Error: Timed out waiting 60000ms from config.webServer.
+
+    at /home/runner/work/shop-web/shop-web/playwright.config.ts:21:5
+
+  config.webServer:
+    command: 'npm run start'
+    url: 'http://localhost:3000'
+    timeout: 60000
+    reuseExistingServer: false
+
+  Failed to run 24 tests because the web server never became available.
+
+##[error]Process completed with exit code 1.

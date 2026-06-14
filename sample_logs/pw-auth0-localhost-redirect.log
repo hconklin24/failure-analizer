@@ -1,0 +1,44 @@
+##[group]Run npx playwright test
+npx playwright test
+shell: /usr/bin/bash -e {0}
+env:
+  CI: true
+##[endgroup]
+
+Running 12 tests using 2 workers
+
+  ✘   1 [setup] › auth.setup.ts:14:7 › authenticate (60.6s)
+
+  1) [setup] › auth.setup.ts:14:7 › authenticate ─────────────────────────────────────────────────
+
+    Test timeout of 60000ms exceeded.
+
+    Error: expect(locator).toBeVisible()
+
+    Locator: getByTestId('Logout')
+    Expected: visible
+    Received: <element(s) not found>
+    Call log:
+      - expect.toBeVisible with timeout 60000ms
+      - waiting for getByTestId('Logout')
+      - waiting for navigation to "https://auth-dev.example-corp.org/authorize?client_id=AbC123&response_type=code&redirect_uri=https%3A%2F%2Flocalhost%3A3000%2Fcallback&scope=openid%20profile" to finish...
+      - navigated to "https://auth-dev.example-corp.org/authorize?client_id=AbC123&response_type=code&redirect_uri=https%3A%2F%2Flocalhost%3A3000%2Fcallback&scope=openid%20profile"
+
+      14 |   await page.goto('/app');
+      15 |   await page.getByRole('textbox', { name: /email/i }).fill(process.env.E2E_USER);
+      16 |   await page.getByRole('button', { name: /Log in/i }).click();
+      17 |   await page.waitForURL('/app');
+    > 18 |   await expect(page.getByTestId('Logout')).toBeVisible({ timeout: 60000 });
+         |                                            ^
+      19 | });
+
+        at /home/runner/work/portal/portal/tests/auth.setup.ts:18:44
+
+    config.webServer:
+      command: 'npm run start'
+      url: 'https://localhost:3000/'
+
+  1 failed
+    [setup] › auth.setup.ts:14:7 › authenticate
+
+##[error]Process completed with exit code 1.
