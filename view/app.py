@@ -5,6 +5,7 @@ import tkinter as tk
 from tkinter import ttk, messagebox, scrolledtext
 
 from controller.main_controller import MainController
+from controller.settings_controller import EnvSettingsController
 
 
 class FailureAnalyzerApp(tk.Tk):
@@ -61,8 +62,22 @@ class FailureAnalyzerApp(tk.Tk):
         load_button = ttk.Button(frame, text="Refresh runs", command=self._refresh_runs)
         load_button.grid(row=0, column=2, sticky="e", padx=(8, 0), pady=(12, 4))
 
+        agent_label = ttk.Label(frame, text="Analysis agent:")
+        agent_label.grid(row=1, column=0, sticky="w", pady=(4, 4))
+
+        agents = self.controller.get_analysis_agents()
+        self._agent_keys = [key for key, _ in agents]
+        self.agent_combo = ttk.Combobox(
+            frame,
+            values=[name for _, name in agents],
+            state="readonly",
+            width=24,
+        )
+        self.agent_combo.current(0)
+        self.agent_combo.grid(row=1, column=1, sticky="w", padx=(4, 0), pady=(4, 4))
+
         runs_label = ttk.Label(frame, text="Available runs:")
-        runs_label.grid(row=1, column=0, columnspan=3, sticky="w", pady=(10, 4))
+        runs_label.grid(row=2, column=0, columnspan=3, sticky="w", pady=(10, 4))
 
         self.runs_listbox = tk.Listbox(
             frame,
@@ -74,13 +89,13 @@ class FailureAnalyzerApp(tk.Tk):
             selectforeground="#ffffff",
             highlightthickness=0,
         )
-        self.runs_listbox.grid(row=2, column=0, columnspan=3, sticky="nsew")
+        self.runs_listbox.grid(row=3, column=0, columnspan=3, sticky="nsew")
 
         self.analyze_button = ttk.Button(frame, text="Analyze selected run", command=self._analyze_selected_run)
-        self.analyze_button.grid(row=3, column=2, sticky="e", pady=(10, 12))
+        self.analyze_button.grid(row=4, column=2, sticky="e", pady=(10, 12))
 
         frame.columnconfigure(1, weight=1)
-        frame.rowconfigure(2, weight=1)
+        frame.rowconfigure(3, weight=1)
 
         self._refresh_runs()
         return frame
@@ -109,7 +124,9 @@ class FailureAnalyzerApp(tk.Tk):
             label = ttk.Label(frame, text=f"{key}:")
             label.grid(row=index, column=0, sticky="w", padx=(0, 8), pady=6)
 
-            entry = ttk.Entry(frame, width=56)
+            # Mask secret values (API key, token) so they aren't shoulder-surfable.
+            show = "*" if key in EnvSettingsController.SECRET_KEYS else ""
+            entry = ttk.Entry(frame, width=56, show=show)
             entry.grid(row=index, column=1, sticky="w", pady=6)
             self.env_entries[key] = entry
 
@@ -171,18 +188,19 @@ class FailureAnalyzerApp(tk.Tk):
 
         run_name = self.runs_listbox.get(selection[0])
         source = self.source_combo.get()
+        agent_key = self._agent_keys[self.agent_combo.current()]
 
         # The API call blocks, so run it off the Tk main thread to keep the UI
         # responsive, then marshal the result back via self.after(...).
         self.analyze_button.configure(state="disabled", text="Analyzing…")
         thread = threading.Thread(
-            target=self._run_analysis, args=(run_name, source), daemon=True
+            target=self._run_analysis, args=(run_name, source, agent_key), daemon=True
         )
         thread.start()
 
-    def _run_analysis(self, run_name: str, source: str) -> None:
+    def _run_analysis(self, run_name: str, source: str, agent_key: str) -> None:
         try:
-            result = self.controller.analyze_run(run_name, source)
+            result = self.controller.analyze_run(run_name, source, agent_key)
         except Exception as exc:  # surface API/key errors in the UI
             message = str(exc)
             self.after(0, lambda: self._on_analysis_error(message))

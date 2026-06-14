@@ -53,6 +53,34 @@ class ClaudeAgentLauncherTest(unittest.TestCase):
         self.assertEqual(kwargs["model"], "claude-opus-4-8")
         self.assertEqual(kwargs["thinking"], {"type": "adaptive"})
 
+    @patch("model.claude_agent_launcher.anthropic.Anthropic")
+    def test_launch_agent_forwards_system_prompt(self, mock_anthropic) -> None:
+        client = MagicMock()
+        client.messages.create.return_value = SimpleNamespace(
+            content=[SimpleNamespace(type="text", text="ok")]
+        )
+        mock_anthropic.return_value = client
+
+        self.launcher.launch_agent(
+            "claude-opus-4-8", "directive", system="SYSTEM INSTRUCTIONS"
+        )
+
+        self.assertEqual(
+            client.messages.create.call_args.kwargs["system"], "SYSTEM INSTRUCTIONS"
+        )
+
+    @patch("model.claude_agent_launcher.anthropic.Anthropic")
+    def test_launch_agent_omits_system_when_absent(self, mock_anthropic) -> None:
+        client = MagicMock()
+        client.messages.create.return_value = SimpleNamespace(
+            content=[SimpleNamespace(type="text", text="ok")]
+        )
+        mock_anthropic.return_value = client
+
+        self.launcher.launch_agent("claude-opus-4-8", "directive")
+
+        self.assertNotIn("system", client.messages.create.call_args.kwargs)
+
     def test_launch_agent_rejects_bad_agent_name(self) -> None:
         with self.assertRaises(ValueError):
             self.launcher.launch_agent("other-model", "Hello")

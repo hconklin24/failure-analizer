@@ -1,0 +1,42 @@
+##[group]Run npx playwright test --reporter=list
+npx playwright test --reporter=list
+shell: /usr/bin/bash -e {0}
+env:
+  CI: true
+##[endgroup]
+
+Running 16 tests using 4 workers
+
+  ✘   5 [chromium] › editor/autosave.spec.ts:33:5 › shows a saving indicator while persisting (5.4s)
+
+  1) [chromium] › editor/autosave.spec.ts:33:5 › shows a saving indicator while persisting ─────────
+
+    Error: Timed out 5000ms waiting for expect(locator).toBeVisible()
+
+    Locator: getByText('Saving…')
+    Expected: visible
+    Received: <element(s) not found>
+    Call log:
+      - expect.toBeVisible with timeout 5000ms
+      - waiting for getByText('Saving…')
+
+      31 |   await page.getByRole('textbox').fill('updated content');
+      32 |   await page.keyboard.press('Control+S');
+    > 33 |   await expect(page.getByText('Saving…')).toBeVisible();
+         |                                           ^
+      34 |   await expect(page.getByText('Saved')).toBeVisible();
+      35 | });
+
+        at /home/runner/work/docs-app/docs-app/tests/editor/autosave.spec.ts:33:43
+
+    No trace recorded on the first attempt (trace: 'on-first-retry').
+
+  Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
+    ✓ passed (1.2s)
+
+  1 flaky
+    [chromium] › editor/autosave.spec.ts:33:5 › shows a saving indicator while persisting
+  15 passed (41.0s)
+
+##[warning]1 flaky test detected. The test passed on retry but failed on its first attempt.
+Process completed with exit code 0.

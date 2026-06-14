@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Any, List, Optional, Protocol, Sequence
 
 from .citation_verifier import Violation, find_verdict, verify_analysis
-from .instruction_library import InstructionLibrary
+from .instruction_library import ANALYSIS_DIRECTIVE, InstructionLibrary
 
 """Layer-4 behavioral eval harness.
 
@@ -30,6 +30,7 @@ class _Launcher(Protocol):
         prompt: str,
         context: Optional[dict[str, Any]] = None,
         metadata: Optional[dict[str, Any]] = None,
+        system: Optional[str] = None,
     ) -> str: ...
 
 
@@ -133,10 +134,14 @@ def run_evaluation(
         try:
             instructions = library.load(case.agent_key)
             log_text = case.log_path.read_text(encoding="utf-8")
+            # The case name is intentionally NOT passed to the agent: a
+            # descriptive name (e.g. "api-500-cart") would leak the answer. It
+            # stays in the report only. Source is kept (CI annotation format).
             output = launcher.launch_agent(
                 model,
-                instructions,
-                context={"source": case.source, "run": case.name, "logs": log_text},
+                ANALYSIS_DIRECTIVE,
+                context={"source": case.source, "logs": log_text},
+                system=instructions,
             )
             results.append(
                 EvalResult(

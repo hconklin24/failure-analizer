@@ -60,22 +60,29 @@ class ClaudeAgentLauncher(AgentLauncher):
         prompt: str,
         context: dict[str, Any] | None = None,
         metadata: dict[str, Any] | None = None,
+        system: str | None = None,
     ) -> str:
         if agent_name != self.model:
             raise ValueError(f"Unsupported agent: {agent_name}")
 
         user_message = self._build_prompt(prompt, context, metadata)
 
+        create_kwargs: dict[str, Any] = {
+            "model": self.model,
+            "max_tokens": self.max_tokens,
+            # Adaptive thinking lets Claude decide how much to reason — a good
+            # fit for open-ended failure analysis. (Required mode on Opus 4.8;
+            # budget_tokens / temperature are not accepted.)
+            "thinking": {"type": "adaptive"},
+            "messages": [{"role": "user", "content": user_message}],
+        }
+        # The sub-agent's instruction set rides in the system prompt; the run log
+        # is the user message. Only set it when provided.
+        if system:
+            create_kwargs["system"] = system
+
         try:
-            message = self._client().messages.create(
-                model=self.model,
-                max_tokens=self.max_tokens,
-                # Adaptive thinking lets Claude decide how much to reason — a good
-                # fit for open-ended failure analysis. (Required mode on Opus 4.8;
-                # budget_tokens / temperature are not accepted.)
-                thinking={"type": "adaptive"},
-                messages=[{"role": "user", "content": user_message}],
-            )
+            message = self._client().messages.create(**create_kwargs)
         except anthropic.APIError as exc:
             raise RuntimeError(f"Claude API request failed: {exc}") from exc
 

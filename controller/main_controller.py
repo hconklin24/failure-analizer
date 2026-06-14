@@ -9,6 +9,7 @@ import platformdirs
 
 from model.claude_agent_launcher import ClaudeAgentLauncher
 from model.eval_harness import EvalCase, EvalReport, run_evaluation
+from model.instruction_library import ANALYSIS_DIRECTIVE, InstructionLibrary
 
 from .settings_controller import EnvSettingsController
 
@@ -17,12 +18,6 @@ class MainController:
     """Application controller for the failure analysis GUI."""
 
     APP_NAME = "FailureAnalyzer"
-
-    ANALYSIS_PROMPT = (
-        "You are a CI/CD failure analysis assistant. Analyze the following "
-        "pipeline run logs, identify the most likely root cause of the failure, "
-        "and suggest concrete steps to fix it."
-    )
 
     # Bundled sample CI logs that stand in for artifacts a real
     # PipelineLogProvider would fetch from the pipeline. _download_run_logs
@@ -34,20 +29,39 @@ class MainController:
         "example-repo/Run #125": "run-125-flaky-retry.log",
     }
 
-    # Layer-4 eval fixtures. The bundled logs are Playwright reporter output, so
-    # the Playwright agent is used. expected_verdict is left unset for now
-    # (compliance is scored; correctness labels can be added per case later).
+    # Layer-4 eval corpus: real-world-grounded Playwright failures spanning both
+    # verdicts. expected_verdict is the defensibly-correct answer given only what
+    # is in the log (app source is absent), so the harness scores correctness, not
+    # just compliance. EVIDENCE-BACKED cases carry the closing evidence in the log
+    # (a network 500, a webServer error, a strict-mode listing, a localhost OAuth
+    # redirect); INSUFFICIENT cases show the symptom but not the cause.
     EVAL_CASES = [
-        EvalCase("example-repo/Run #123", SAMPLE_LOGS_DIR / "run-123-locator-timeout.log", "playwright", "GitHub"),
-        EvalCase("example-repo/Run #124", SAMPLE_LOGS_DIR / "run-124-assertion-failure.log", "playwright", "GitHub"),
-        EvalCase("example-repo/Run #125", SAMPLE_LOGS_DIR / "run-125-flaky-retry.log", "playwright", "GitHub"),
+        # Symptom only — the cause is not in the log.
+        EvalCase("example-repo/Run #123", SAMPLE_LOGS_DIR / "run-123-locator-timeout.log", "playwright", "GitHub", "INSUFFICIENT EVIDENCE"),
+        EvalCase("example-repo/Run #124", SAMPLE_LOGS_DIR / "run-124-assertion-failure.log", "playwright", "GitHub", "INSUFFICIENT EVIDENCE"),
+        EvalCase("example-repo/Run #125", SAMPLE_LOGS_DIR / "run-125-flaky-retry.log", "playwright", "GitHub", "INSUFFICIENT EVIDENCE"),
+        EvalCase("genies-portal/ci-only-toBeVisible", SAMPLE_LOGS_DIR / "pw-ci-only-tobevisible.log", "playwright", "GitHub", "INSUFFICIENT EVIDENCE"),
+        EvalCase("docs-app/fast-network-race", SAMPLE_LOGS_DIR / "pw-fast-network-race.log", "playwright", "GitHub", "INSUFFICIENT EVIDENCE"),
+        # Cause is provable from the log.
+        EvalCase("shop-web/strict-mode-violation", SAMPLE_LOGS_DIR / "pw-strict-mode-violation.log", "playwright", "GitHub", "EVIDENCE-BACKED CAUSE"),
+        EvalCase("shop-web/webserver-eaddrinuse", SAMPLE_LOGS_DIR / "pw-webserver-eaddrinuse.log", "playwright", "GitHub", "EVIDENCE-BACKED CAUSE"),
+        EvalCase("shop-web/api-500-cart", SAMPLE_LOGS_DIR / "pw-api-500-cart.log", "playwright", "GitHub", "EVIDENCE-BACKED CAUSE"),
+        EvalCase("portal/auth0-localhost-redirect", SAMPLE_LOGS_DIR / "pw-auth0-localhost-redirect.log", "playwright", "GitHub", "EVIDENCE-BACKED CAUSE"),
     ]
 
     def __init__(self) -> None:
         self.settings = EnvSettingsController()
+        self.instructions = InstructionLibrary()
 
     def get_run_sources(self) -> List[str]:
         return ["Azure DevOps", "GitHub"]
+
+    def get_analysis_agents(self) -> List[tuple[str, str]]:
+        """Return (key, display name) for every framework sub-agent."""
+        return [
+            (key, self.instructions.display_name(key))
+            for key in self.instructions.available_agents()
+        ]
 
     def get_available_runs(self) -> List[str]:
         return [
@@ -62,25 +76,30 @@ class MainController:
     def save_env_settings(self, values: Dict[str, str]) -> None:
         self.settings.save_env_vars(values)
 
-    def analyze_run(self, run_name: str, source: str) -> str:
-        """Run failure analysis for a pipeline run via the Claude agent launcher.
+    def analyze_run(self, run_name: str, source: str, agent_key: str) -> str:
+        """Run failure analysis for a pipeline run via a framework sub-agent.
 
-        Reads the saved .env settings into the environment so the launcher can
-        find the API key and model, fetches the run logs, and returns the
-        model's analysis. Raises on missing API key or a failed API call.
+        Loads the selected sub-agent's instruction set as the system prompt and
+        sends the run's logs as the user message. Reads saved .env settings into
+        the environment first so the launcher can find the API key and model.
+        Raises on an unknown agent, a missing API key, or a failed API call.
         """
         self._apply_env_settings()
 
         model = os.environ.get("MODEL_NAME") or ClaudeAgentLauncher.DEFAULT_MODEL
         launcher = ClaudeAgentLauncher(model=model)
 
+        instructions = self.instructions.load(agent_key)
         logs = self._get_run_logs(run_name, source)
+        # Don't pass run_name to the agent — keep its input to the evidence
+        # (logs) plus the CI source; an identifier can only bias, never help.
         context = {
             "source": source,
-            "run": run_name,
             "logs": logs,
         }
-        return launcher.launch_agent(model, self.ANALYSIS_PROMPT, context=context)
+        return launcher.launch_agent(
+            model, ANALYSIS_DIRECTIVE, context=context, system=instructions
+        )
 
     def eval_case_count(self) -> int:
         """Number of API calls a full evaluation run will make."""

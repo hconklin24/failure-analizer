@@ -1,0 +1,35 @@
+##[group]Run npx playwright test --reporter=list
+npx playwright test --reporter=list
+shell: /usr/bin/bash -e {0}
+env:
+  CI: true
+  BASE_URL: http://localhost:3000
+##[endgroup]
+
+Running 18 tests using 4 workers
+
+  ✓   1 [chromium] › auth/login.spec.ts:9:3 › logs in with valid credentials (2.0s)
+  ✓   2 [chromium] › settings/profile.spec.ts:11:3 › updates the display name (1.7s)
+  ✘   3 [chromium] › settings/account.spec.ts:42:5 › deletes the saved address (1.1s)
+  ✓   4 [chromium] › settings/account.spec.ts:58:5 › adds a saved address (2.2s)
+
+  1) [chromium] › settings/account.spec.ts:42:5 › deletes the saved address ───────────────────────
+
+    Error: strict mode violation: getByRole('button', { name: 'Delete' }) resolved to 2 elements:
+        1) <button class="btn btn-danger" data-testid="delete-address-1">Delete</button> aka getByTestId('delete-address-1')
+        2) <button class="btn btn-danger" data-testid="delete-address-2">Delete</button> aka getByTestId('delete-address-2')
+
+      40 |   await page.goto('/settings/addresses');
+      41 |   // remove the first saved address
+    > 42 |   await page.getByRole('button', { name: 'Delete' }).click();
+         |                                                      ^
+      43 |   await expect(page.getByText('Address removed')).toBeVisible();
+      44 | });
+
+        at /home/runner/work/shop-web/shop-web/tests/settings/account.spec.ts:42:54
+
+  1 failed
+    [chromium] › settings/account.spec.ts:42:5 › deletes the saved address
+  17 passed (28.4s)
+
+##[error]Process completed with exit code 1.
